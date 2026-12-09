@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>T3Watcher</AssemblyName>
+    <RootNamespace>T3Watcher</RootNamespace>
+    <Product>T3Watcher</Product>
+    <ApplicationIcon>Assets/T3Watcher.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Drawing" />
+    <Using Remove="System.Windows.Forms" />
+    <Resource Include="Assets/T3Watcher.ico" />
+    <EmbeddedResource Include="Icons/lucide-0.564.0.zip" LogicalName="T3Watcher.Icons.Lucide.zip" />
+    <None Update="Icons/LUCIDE-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
