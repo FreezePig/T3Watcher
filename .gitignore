@@ -1,5 +1,8 @@
 /.tools/
 /.temp-delete/
 /dist/
+/PLAN.md
+/design/
+/thread-monitor-preview.html
 **/bin/
 **/obj/
