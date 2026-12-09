@@ -77,7 +77,8 @@ internal sealed record ThreadRow(
     };
 }
 
-internal sealed record MonitorSnapshot(IReadOnlyList<ThreadRow> Threads);
+internal sealed record MonitorProject(string Id, string Name, string? EnvironmentId);
+internal sealed record MonitorSnapshot(IReadOnlyList<ThreadRow> Threads, IReadOnlyList<MonitorProject> Projects);
 
 internal sealed class MonitorData(McpConnection connection)
 {
@@ -110,7 +111,8 @@ internal sealed class MonitorData(McpConnection connection)
         long RefreshedAt,
         Dictionary<string, JsonElement> Projects,
         IReadOnlyDictionary<string, SessionAgent> Agents,
-        Dictionary<string, ProjectBadge> Badges);
+        Dictionary<string, ProjectBadge> Badges,
+        IReadOnlyList<MonitorProject> ProjectDirectory);
 
     private Metadata? cachedMetadata;
 
@@ -123,8 +125,6 @@ internal sealed class MonitorData(McpConnection connection)
             ["statuses"] = Statuses,
             ["includeSubagents"] = true,
         }, ct).ConfigureAwait(false);
-
-        if (threads.Count == 0) return new MonitorSnapshot([]);
 
         var metadata = await GetMetadataAsync(refreshMetadata, ct).ConfigureAwait(false);
         var rowsById = new Dictionary<string, ThreadRow>(StringComparer.Ordinal);
@@ -169,7 +169,7 @@ internal sealed class MonitorData(McpConnection connection)
             };
         }
 
-        return new MonitorSnapshot(rowsById.Values.ToArray());
+        return new MonitorSnapshot(rowsById.Values.ToArray(), metadata.ProjectDirectory);
     }
 
     private async Task<Metadata> GetMetadataAsync(bool refresh, CancellationToken ct)
@@ -180,8 +180,11 @@ internal sealed class MonitorData(McpConnection connection)
 
         var projects = await ReadPagesAsync("t3_project_list", "projects", [], ct).ConfigureAwait(false);
         var capabilities = await connection.CallAsync("orchestrator_capabilities", new { }, ct).ConfigureAwait(false);
-        return cachedMetadata = new Metadata(Stopwatch.GetTimestamp(), IndexById(projects, "id"),
-            IndexAgents(RequiredArray(capabilities, "providers")), new(StringComparer.Ordinal));
+        var projectIndex = IndexById(projects, "id");
+        var directory = projectIndex.Select(pair => new MonitorProject(pair.Key,
+            ReadText(pair.Value, "title")?.Trim() ?? "未命名项目", ReadText(pair.Value, "environmentId"))).ToArray();
+        return cachedMetadata = new Metadata(Stopwatch.GetTimestamp(), projectIndex,
+            IndexAgents(RequiredArray(capabilities, "providers")), new(StringComparer.Ordinal), directory);
     }
 
     private async Task<List<JsonElement>> ReadPagesAsync(
@@ -246,7 +249,7 @@ internal sealed class MonitorData(McpConnection connection)
         _ => driver,
     };
 
-    private static (Uri? Desktop, Uri? Link) ThreadLinks(string? link, string id)
+    internal static (Uri? Desktop, Uri? Link) ThreadLinks(string? link, string id, string? environmentId = null)
     {
         if (link is null) return (null, null);
         var markdown = MarkdownLink.Match(link);
@@ -258,7 +261,11 @@ internal sealed class MonitorData(McpConnection connection)
             : link.StartsWith(InternalPrefix, StringComparison.Ordinal) ? link[InternalPrefix.Length..]
             : "";
 
-        if (!ThreadRoute.IsMatch(route) || !route.AsSpan(route.IndexOf('/') + 1).SequenceEqual(id.AsSpan()))
+        if (!ThreadRoute.IsMatch(route)) return (null, null);
+
+        int separator = route.IndexOf('/');
+        if (!route.AsSpan(separator + 1).SequenceEqual(id.AsSpan()) ||
+            (environmentId is not null && !route.AsSpan(0, separator).SequenceEqual(environmentId.AsSpan())))
             return (null, null);
 
         return (new Uri(DesktopPrefix + route), new Uri(HostedPrefix + route));

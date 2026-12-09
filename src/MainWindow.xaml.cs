@@ -29,6 +29,7 @@ public partial class MainWindow : Window
         var model = new MonitorViewModel();
         DataContext = model;
         InitializeTagUi(model);
+        InitializeTodoUi(model);
         model.RunsFinished += rows => RunsFinished?.Invoke(rows);
         SourceInitialized += (_, _) => ApplyTitleBar(this, model.IsDarkTheme);
         model.ThemeChanged += (_, _) =>
@@ -63,6 +64,18 @@ public partial class MainWindow : Window
     internal event Action<IReadOnlyList<ThreadRow>>? RunsFinished;
 
     internal void OpenRunNotification(ThreadRow row) => ((MonitorViewModel)DataContext).OpenSession(row);
+
+    private void ChangeSessionView(object sender, RoutedEventArgs args)
+    {
+        if (DataContext is MonitorViewModel model)
+        {
+            var view = ReferenceEquals(sender, TodoTab) ? MonitorView.Todo
+                : ReferenceEquals(sender, SessionDetailsTab) ? MonitorView.Details : MonitorView.Sessions;
+            model.SelectView(view);
+        }
+    }
+
+    private void FitSessionCanvas(object sender, RoutedEventArgs args) => DetailsScroll.FitToViewport();
 
     internal static void ApplyTitleBar(Window window, bool dark)
     {
@@ -247,8 +260,9 @@ internal sealed partial class MonitorViewModel : INotifyPropertyChanged, IDispos
             {
                 reviewState = new();
                 threads = [];
+                todoProjectDirectory = [];
                 lastSync = null;
-                UpdateLists();
+                UpdateLists(todoOnline: false);
             }
             Attach(uri, grant);
             ConnectionNotice = "正在连接 T3 Code";
@@ -304,8 +318,9 @@ internal sealed partial class MonitorViewModel : INotifyPropertyChanged, IDispos
             var snapshot = await Task.Run(() => source.LoadAsync(token, refreshMetadata), token);
             if (disposed) return;
             threads = snapshot.Threads.Select(IdentifyTagRow).ToArray();
+            todoProjectDirectory = snapshot.Projects;
             var finished = reviewState.Observe(threads);
-            UpdateLists();
+            UpdateLists(todoOnline: true);
             lastSync = DateTimeOffset.Now;
             syncMissed = false;
             ConnectionNotice = "";
@@ -318,6 +333,7 @@ internal sealed partial class MonitorViewModel : INotifyPropertyChanged, IDispos
             client.Dispose();
             connection = null;
             data = null;
+            SetTodoCatalogOffline();
             DetachCharts();
             ConnectionNotice = "请重新授予 Read only 权限";
             SyncStatus = LastSyncLabel();
@@ -328,6 +344,7 @@ internal sealed partial class MonitorViewModel : INotifyPropertyChanged, IDispos
             // An isolated automatic miss can recover at the next poll without a status flash.
             if (refreshMetadata || lastSync is null || syncMissed)
             {
+                SetTodoCatalogOffline();
                 ConnectionNotice = lastSync is null ? "同步失败 · 将自动重试" : "同步失败 · 保留上次结果";
                 SyncStatus = LastSyncLabel();
             }
@@ -349,7 +366,7 @@ internal sealed partial class MonitorViewModel : INotifyPropertyChanged, IDispos
 
     private string LastSyncLabel() => lastSync is { } successful ? $"最后同步 {successful:MM-dd HH:mm:ss}" : "尚未同步";
 
-    private void UpdateLists(bool tagViewChanged = false)
+    private void UpdateLists(bool tagViewChanged = false, bool? todoOnline = null)
     {
         WaitingCount = threads.Count(row => row.Status == "waiting");
         var sorted = SortMode == 1
@@ -359,6 +376,7 @@ internal sealed partial class MonitorViewModel : INotifyPropertyChanged, IDispos
             .Select(row => row with { Group = reviewState.GroupFor(row), IsUnread = reviewState.IsUnread(row) })
             .Where(row => row.Group != ThreadGroup.Hidden)
             .ToArray();
+        UpdateTodoCatalog(visible, todoOnline ?? TodoCatalog.Online);
         var groups = visible.Where(row => MatchesTagFilter(row.TagKey)).Select(DecorateTags)
             .ToLookup(row => row.Group);
         UpdateGroup(ref running, groups[ThreadGroup.Running], nameof(Running), nameof(RunningCount));
@@ -429,17 +447,22 @@ internal sealed partial class MonitorViewModel : INotifyPropertyChanged, IDispos
 
     public void OpenSession(ThreadRow row)
     {
-        if (row.DesktopUri is not { } desktop) return;
+        if (row.DesktopUri is not { } desktop || !TryOpenSessionRoute(desktop, row.Link)) return;
+        if (CurrentRow(row) is { } current && reviewState.MarkViewed(current)) UpdateLists();
+    }
+
+    private bool TryOpenSessionRoute(Uri desktop, Uri? link)
+    {
         if (!TryOpenUri(desktop))
         {
-            if (row.Link is not { } link || !TryOpenUri(link))
+            if (link is null || !TryOpenUri(link))
             {
                 SyncStatus = "无法打开会话，请检查 T3 Code 的桌面协议注册";
-                return;
+                return false;
             }
             SyncStatus = "桌面跳转失败 · 已在浏览器打开会话";
         }
-        if (CurrentRow(row) is { } current && reviewState.MarkViewed(current)) UpdateLists();
+        return true;
     }
 
     private void ToggleReview(ThreadRow row)

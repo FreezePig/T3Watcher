@@ -5,6 +5,8 @@ using System.Windows.Threading;
 
 namespace T3Watcher;
 
+internal enum MonitorView { Sessions, Details, Todo }
+
 internal sealed partial class MonitorViewModel
 {
     private sealed record CachedRun(string RunKey, string ThreadStatus, SessionRun? Run, DateTimeOffset RetryAt);
@@ -19,7 +21,7 @@ internal sealed partial class MonitorViewModel
     private CancellationTokenSource? detailsRequest;
     private Uri? chartEndpoint;
     private string? hostEnvironmentId;
-    private bool sessionDetailsOpen;
+    private MonitorView view;
     private bool panelVisible;
     private IReadOnlyList<string>? sessionViewport;
     private IReadOnlyList<HostLoadSample> hostSamples = [];
@@ -27,26 +29,29 @@ internal sealed partial class MonitorViewModel
 
     public IReadOnlyList<HostLoadSample> HostSamples => hostSamples;
     public IReadOnlyList<SessionFlowItem> SessionFlow => sessionFlow;
-    public bool SessionListVisible => !SessionDetailsOpen;
+    public bool SessionListVisible => view == MonitorView.Sessions;
+    public bool SessionDetailsOpen => view == MonitorView.Details;
+    public bool TodoVisible => view == MonitorView.Todo;
+    public bool MonitorViewsVisible => !TodoVisible;
 
-    public bool SessionDetailsOpen
+    internal void SelectView(MonitorView next)
     {
-        get => sessionDetailsOpen;
-        set
+        if (view == next) return;
+        view = next;
+        Notify(nameof(SessionListVisible));
+        Notify(nameof(SessionDetailsOpen));
+        Notify(nameof(TodoVisible));
+        Notify(nameof(MonitorViewsVisible));
+        Notify(nameof(TagResultsEmpty));
+        if (SessionDetailsOpen)
         {
-            if (!Set(ref sessionDetailsOpen, value)) return;
-            Notify(nameof(SessionListVisible));
-            Notify(nameof(TagResultsEmpty));
-            if (value)
-            {
-                UpdateSessionFlow();
-                _ = RefreshSessionRunsAsync();
-            }
-            else
-            {
-                sessionViewport = null;
-                detailsRequest?.Cancel();
-            }
+            UpdateSessionFlow();
+            _ = RefreshSessionRunsAsync();
+        }
+        else
+        {
+            sessionViewport = null;
+            detailsRequest?.Cancel();
         }
     }
 
@@ -139,7 +144,7 @@ internal sealed partial class MonitorViewModel
             hostHistory[environment] = samples = [];
         samples.Add(sample);
         Set(ref hostSamples, samples.ToArray(), nameof(HostSamples));
-        if (learnedEnvironment && threads.Any(row => row.TagKey is null))
+        if (learnedEnvironment)
         {
             threads = threads.Select(IdentifyTagRow).ToArray();
             UpdateLists();

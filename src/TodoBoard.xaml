@@ -1,0 +1,190 @@
+<UserControl x:Class="T3Watcher.TodoBoard"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:T3Watcher"
+             Foreground="{DynamicResource TextBrush}"
+             UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <UserControl.Resources>
+        <Style x:Key="TodoAction" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Padding" Value="5,4" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" Padding="{TemplateBinding Padding}" CornerRadius="5"
+                                Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource ControlBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource AccentSurfaceBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="TodoField" TargetType="TextBox">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}" />
+            <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="2,4" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
+                            <Grid>
+                                <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
+                                <TextBlock x:Name="Placeholder" Text="{TemplateBinding local:TagSearchField.Placeholder}"
+                                           Margin="{Binding Content.Margin, ElementName=PART_ContentHost}"
+                                           Padding="{Binding Padding, ElementName=PART_ContentHost}"
+                                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                                           Visibility="Collapsed" IsHitTestVisible="False" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Text" Value="">
+                                <Setter TargetName="Placeholder" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="local:TagSearchField.Placeholder" Value="">
+                                <Setter TargetName="Placeholder" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="TodoFieldFrame" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Style.Triggers>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="TodoGroup" TargetType="Expander">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Expander">
+                        <StackPanel>
+                            <ToggleButton IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                          HorizontalAlignment="Left"
+                                          Foreground="{DynamicResource MutedBrush}" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="GroupSurface" CornerRadius="5" Padding="7,4" Background="Transparent">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path x:Name="Chevron" Width="8" Height="9" Margin="0,0,7,0"
+                                                      Data="M2,1 L5.5,4.5 L2,8" Stroke="{TemplateBinding Foreground}"
+                                                      StrokeThickness="1.2" StrokeLineJoin="Round" VerticalAlignment="Center" />
+                                                <ContentPresenter VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="GroupSurface" Property="Background" Value="{DynamicResource ControlBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="GroupSurface" Property="Background" Value="{DynamicResource AccentSurfaceBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Chevron" Property="Data" Value="M0.5,2.5 L4,6 L7.5,2.5" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                                <ContentPresenter ContentSource="Header" />
+                            </ToggleButton>
+                            <ContentPresenter x:Name="GroupContent" ContentSource="Content" Visibility="Collapsed" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="GroupContent" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <ScrollViewer Style="{DynamicResource ThreadListScroll}" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+            <StackPanel Margin="0,3,0,5">
+                <StackPanel Orientation="Horizontal" Margin="3,0,0,9">
+                    <TextBlock Text="待办" FontSize="15" FontWeight="SemiBold" />
+                    <TextBlock x:Name="PendingCount" Margin="8,0,0,0" FontSize="11"
+                               VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+                </StackPanel>
+                <TextBlock x:Name="PendingEmpty" Text="暂无待办" Margin="7,5,0,10"
+                           FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+                <StackPanel x:Name="PendingCards" />
+                <Expander x:Name="CompletedGroup" Style="{StaticResource TodoGroup}" AutomationProperties.Name="已完成" Margin="0,2,0,0">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="已完成" FontSize="12" />
+                            <TextBlock x:Name="CompletedCount" Margin="7,0,0,0" FontSize="11"
+                                       VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+                        </StackPanel>
+                    </Expander.Header>
+                    <StackPanel x:Name="CompletedCards" Margin="0,6,0,0" />
+                </Expander>
+                <ContentControl x:Name="InlinePane" Margin="0,10,0,0" HorizontalContentAlignment="Stretch" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="1" Style="{StaticResource TodoFieldFrame}" Padding="6,2" Margin="0,8,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="CreateButton" Style="{StaticResource TodoAction}" Width="30" Height="30"
+                        Margin="0,0,5,0" ToolTip="添加待办" AutomationProperties.Name="添加待办">
+                    <Path Width="12" Height="12" Data="M1,6 H11 M6,1 V11"
+                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.4"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                </Button>
+                <TextBox x:Name="CreateField" Grid.Column="1" Style="{StaticResource TodoField}"
+                         local:TagSearchField.Placeholder="添加待办"
+                         AutomationProperties.Name="待办标题" />
+            </Grid>
+        </Border>
+
+        <DockPanel x:Name="NoticeRow" Grid.Row="2" Margin="0,5,0,0" Visibility="Collapsed">
+            <Button x:Name="ReloadButton" DockPanel.Dock="Right" Style="{StaticResource TodoAction}"
+                    Foreground="{DynamicResource AccentBrush}" Content="重新读取" Margin="4,0,0,0" />
+            <TextBlock x:Name="NoticeText" Foreground="{DynamicResource FailureBrush}" FontSize="11"
+                       TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+        </DockPanel>
+    </Grid>
+</UserControl>

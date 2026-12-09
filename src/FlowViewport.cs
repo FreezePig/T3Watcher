@@ -8,13 +8,15 @@ namespace T3Watcher;
 
 public sealed class FlowViewport : ScrollViewer
 {
+    private const double FitMargin = 6;
     private readonly Border workspace = new() { Background = Brushes.Transparent };
     private Point? mouseOrigin;
     private Vector scrollOrigin;
     private bool panning;
     private bool movedByUser;
-    private bool homeQueued;
+    private bool fitQueued;
     private double zoom = 1;
+    private double fitZoom = 1;
 
     public FlowViewport()
     {
@@ -23,7 +25,7 @@ public sealed class FlowViewport : ScrollViewer
         IsVisibleChanged += (_, _) =>
         {
             if (!IsVisible) EndPan();
-            else QueueHome();
+            else QueueFit();
         };
     }
 
@@ -34,46 +36,70 @@ public sealed class FlowViewport : ScrollViewer
         {
             if (ReferenceEquals(workspace.Child, value)) return;
             workspace.Child = value;
-            zoom = 1;
+            zoom = fitZoom = 1;
             if (value is not null) value.LayoutTransform = Transform.Identity;
-            movedByUser = false;
             UpdateWorkspaceSize();
-            QueueHome();
+            FitToViewport();
         }
     }
 
     protected override void OnScrollChanged(ScrollChangedEventArgs args)
     {
         if (args.ViewportWidthChange != 0 || args.ViewportHeightChange != 0)
+        {
             UpdateWorkspaceSize();
-        if (args.ViewportWidthChange != 0 || args.ViewportHeightChange != 0 ||
-            args.ExtentWidthChange != 0 || args.ExtentHeightChange != 0)
-            QueueHome();
+            FitToViewport();
+        }
+        else if (args.ExtentWidthChange != 0 || args.ExtentHeightChange != 0)
+        {
+            QueueFit();
+        }
         base.OnScrollChanged(args);
+    }
+
+    internal void FitToViewport()
+    {
+        EndPan();
+        movedByUser = false;
+        QueueFit();
     }
 
     private void UpdateWorkspaceSize()
     {
         if (Chart is not { } chart || ViewportWidth <= 0 || ViewportHeight <= 0) return;
-        chart.Width = Math.Clamp(ViewportWidth - 8, chart.MinWidth, chart.MaxWidth);
+        chart.Width = Math.Clamp(ViewportWidth - 2 * FitMargin, chart.MinWidth, chart.MaxWidth);
         workspace.Padding = new Thickness(ViewportWidth * .75, ViewportHeight * .75,
             ViewportWidth * .75, ViewportHeight * .75);
     }
 
-    private void QueueHome()
+    private void QueueFit()
     {
-        if (homeQueued || movedByUser || !IsVisible) return;
-        homeQueued = true;
+        if (fitQueued || movedByUser || !IsVisible) return;
+        fitQueued = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
-            homeQueued = false;
-            if (movedByUser || !IsVisible || Chart is not { IsArrangeValid: true } chart ||
-                ViewportWidth <= 0 || ViewportHeight <= 0)
-                return;
-            var bounds = chart.TransformToVisual(workspace).TransformBounds(new Rect(chart.RenderSize));
-            ScrollToHorizontalOffset(bounds.Left + (bounds.Width - ViewportWidth) / 2);
-            ScrollToVerticalOffset(bounds.Top + (bounds.Height <= ViewportHeight
-                ? (bounds.Height - ViewportHeight) / 2 : -4));
+            try
+            {
+                if (movedByUser || !IsVisible || Chart is not { IsArrangeValid: true } chart ||
+                    ViewportWidth <= 0 || ViewportHeight <= 0 || chart.RenderSize.Width <= 0 || chart.RenderSize.Height <= 0)
+                    return;
+
+                var size = chart.RenderSize;
+                double width = Math.Max(1, ViewportWidth - 2 * FitMargin);
+                double height = Math.Max(1, ViewportHeight - 2 * FitMargin);
+                fitZoom = Math.Min(1, Math.Min(width / size.Width, height / size.Height));
+                if (zoom != fitZoom)
+                {
+                    zoom = fitZoom;
+                    chart.LayoutTransform = zoom == 1 ? Transform.Identity : new ScaleTransform(zoom, zoom);
+                    UpdateLayout();
+                }
+
+                var bounds = chart.TransformToVisual(workspace).TransformBounds(new Rect(chart.RenderSize));
+                ScrollToHorizontalOffset(bounds.Left + (bounds.Width - ViewportWidth) / 2);
+                ScrollToVerticalOffset(bounds.Top + (bounds.Height - ViewportHeight) / 2);
+            }
+            finally { fitQueued = false; }
         }));
     }
 
@@ -94,7 +120,7 @@ public sealed class FlowViewport : ScrollViewer
         if (Chart is not { IsArrangeValid: true } chart ||
             GetTemplateChild("PART_ScrollContentPresenter") is not ScrollContentPresenter presenter)
             return;
-        double next = Math.Clamp(zoom * Math.Pow(1.15, wheelDelta / 120d), .5, 2.5);
+        double next = Math.Clamp(zoom * Math.Pow(1.15, wheelDelta / 120d), Math.Min(.5, fitZoom), 2.5);
         if (next == zoom) return;
 
         EndPan();

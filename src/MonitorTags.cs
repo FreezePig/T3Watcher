@@ -34,7 +34,7 @@ internal sealed partial class MonitorViewModel
     public string? TagLoadError { get; private set; }
     public int TagFilterCount => selectedTags.Count;
     public bool HasTagFilter => TagFilterCount != 0;
-    public bool TagResultsEmpty => HasTagFilter &&
+    public bool TagResultsEmpty => !TodoVisible && HasTagFilter &&
         RunningCount + ProcessingCount + (SessionDetailsOpen ? 0 : CompletedCount) == 0;
     public ICommand ClearTagFilterCommand { get; }
 

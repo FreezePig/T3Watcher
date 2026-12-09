@@ -27,8 +27,18 @@ internal sealed class TagFilterPopup(MainWindow owner, MonitorViewModel model)
         {
             Child = current.Card,
             PlacementTarget = anchor,
-            Placement = PlacementMode.Bottom,
-            VerticalOffset = 6,
+            Placement = PlacementMode.Custom,
+            CustomPopupPlacementCallback = (popupSize, targetSize, _) =>
+            {
+                var toolbar = owner.SessionToolbar;
+                var right = toolbar.TranslatePoint(new Point(toolbar.ActualWidth, 0), anchor).X;
+                var left = right - popupSize.Width;
+                return
+                [
+                    new(new Point(left, targetSize.Height + 6), PopupPrimaryAxis.Horizontal),
+                    new(new Point(left, -popupSize.Height - 6), PopupPrimaryAxis.Horizontal),
+                ];
+            },
             AllowsTransparency = true,
             StaysOpen = false,
         };
