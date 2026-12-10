@@ -153,7 +153,7 @@ internal sealed partial class TodoBoard : UserControl
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
-        var select = new Button { Content = title, Style = (Style)Resources["TodoActionBase"] };
+        var select = new Button { Content = title, Style = (Style)Resources["TodoTitle"] };
         select.MinHeight = 25;
         select.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         select.Padding = new Thickness(7, 3, 5, 3);
@@ -274,7 +274,13 @@ internal sealed partial class TodoBoard : UserControl
         DockPanel.SetDock(save, Dock.Right);
         input.Children.Add(save);
         input.Children.Add(editField);
-        return new Border { Style = (Style)Resources["TodoFieldFrame"], Child = input, Margin = new Thickness(2, 0, 0, 2) };
+        return new Border
+        {
+            Style = (Style)Resources["TodoFieldFrame"],
+            Background = Brushes.Transparent,
+            Child = input,
+            Margin = new Thickness(2, 0, 0, 2),
+        };
     }
 
     private void BeginEdit(Guid id)

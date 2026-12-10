@@ -24,10 +24,6 @@
                                               TextElement.Foreground="{TemplateBinding Foreground}" />
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource AccentSurfaceBrush}" />
-                            </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Surface" Property="Opacity" Value="0.5" />
                             </Trigger>
@@ -41,7 +37,26 @@
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="{DynamicResource ControlBrush}" />
                 </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource AccentSurfaceBrush}" />
+                </Trigger>
             </Style.Triggers>
+        </Style>
+        <Style x:Key="TodoTitle" TargetType="Button" BasedOn="{StaticResource TodoActionBase}">
+            <Setter Property="FocusVisualStyle">
+                <Setter.Value>
+                    <Style TargetType="Control">
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="Control">
+                                    <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="5" />
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style x:Key="TodoField" TargetType="TextBox">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
