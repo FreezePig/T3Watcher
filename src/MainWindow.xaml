@@ -8,13 +8,13 @@
         Width="464" Height="610" MinWidth="410" MinHeight="380"
         WindowStartupLocation="CenterScreen" ResizeMode="CanResizeWithGrip" WindowStyle="None"
         Topmost="{Binding IsPinned, Mode=TwoWay}"
-        Background="{DynamicResource CanvasBrush}"
+        AllowsTransparency="True" Background="Transparent"
         Foreground="{DynamicResource TextBrush}"
         FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="13"
         UseLayoutRounding="True" SnapsToDevicePixels="True">
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="32" ResizeBorderThickness="6" GlassFrameThickness="0"
-                            CornerRadius="8" UseAeroCaptionButtons="False" />
+                            CornerRadius="0" UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanVisibility" />
@@ -792,272 +792,278 @@
         </DataTemplate>
     </Window.Resources>
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="38" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+    <Border x:Name="WindowFrame" Background="#828589">
+        <Grid x:Name="WindowContent" Background="{DynamicResource CanvasBrush}">
+            <Grid.Clip>
+                <RectangleGeometry x:Name="WindowContentClip" />
+            </Grid.Clip>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="38" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-        <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                BorderThickness="0,0,0,1" Padding="12,0,5,0">
-            <Grid>
+            <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="0,0,0,1" Padding="12,0,5,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                               Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"
+                               FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <Button x:Name="CaptionTags" Style="{StaticResource CaptionControl}" Content="{StaticResource TagGlyph}"
+                                ToolTip="标签管理" AutomationProperties.Name="标签管理" Click="OpenTagManager" />
+                        <ToggleButton x:Name="CaptionPin" Style="{StaticResource CaptionPinStyle}"
+                                      IsChecked="{Binding IsPinned, Mode=TwoWay}" AutomationProperties.Name="窗口置顶" />
+                        <Button x:Name="CaptionRefresh" Style="{StaticResource CaptionControl}" Content="{StaticResource RefreshGlyph}"
+                                Command="{Binding RefreshCommand}" ToolTip="刷新" AutomationProperties.Name="刷新" />
+                        <Button x:Name="CaptionMinimize" Style="{StaticResource CaptionControl}" Content="{StaticResource MinimizeGlyph}"
+                                Command="{x:Static SystemCommands.MinimizeWindowCommand}" ToolTip="最小化" AutomationProperties.Name="最小化"
+                                CommandTarget="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}" />
+                        <Button x:Name="CaptionMaximize" Style="{StaticResource CaptionMaximizeStyle}"
+                                CommandTarget="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}" />
+                        <Button x:Name="CaptionClose" Style="{StaticResource CaptionControl}" Content="{StaticResource CloseGlyph}"
+                                Command="{x:Static SystemCommands.CloseWindowCommand}" ToolTip="关闭" AutomationProperties.Name="关闭"
+                                CommandTarget="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="1" x:Name="SessionToolbar" Height="39" Margin="18,3,18,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                           Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"
-                           FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent"
-                            shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                    <Button x:Name="CaptionTags" Style="{StaticResource CaptionControl}" Content="{StaticResource TagGlyph}"
-                            ToolTip="标签管理" AutomationProperties.Name="标签管理" Click="OpenTagManager" />
-                    <ToggleButton x:Name="CaptionPin" Style="{StaticResource CaptionPinStyle}"
-                                  IsChecked="{Binding IsPinned, Mode=TwoWay}" AutomationProperties.Name="窗口置顶" />
-                    <Button x:Name="CaptionRefresh" Style="{StaticResource CaptionControl}" Content="{StaticResource RefreshGlyph}"
-                            Command="{Binding RefreshCommand}" ToolTip="刷新" AutomationProperties.Name="刷新" />
-                    <Button x:Name="CaptionMinimize" Style="{StaticResource CaptionControl}" Content="{StaticResource MinimizeGlyph}"
-                            Command="{x:Static SystemCommands.MinimizeWindowCommand}" ToolTip="最小化" AutomationProperties.Name="最小化"
-                            CommandTarget="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}" />
-                    <Button x:Name="CaptionMaximize" Style="{StaticResource CaptionMaximizeStyle}"
-                            CommandTarget="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}" />
-                    <Button x:Name="CaptionClose" Style="{StaticResource CaptionControl}" Content="{StaticResource CloseGlyph}"
-                            Command="{x:Static SystemCommands.CloseWindowCommand}" ToolTip="关闭" AutomationProperties.Name="关闭"
-                            CommandTarget="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}" />
+                <Border Grid.ColumnSpan="2" Height="1" VerticalAlignment="Bottom" IsHitTestVisible="False"
+                        Background="{DynamicResource BorderBrush}" />
+                <StackPanel Orientation="Horizontal" KeyboardNavigation.DirectionalNavigation="Cycle">
+                    <RadioButton x:Name="SessionListTab" Style="{StaticResource SessionViewTab}" GroupName="SessionView"
+                                 Content="会话" ToolTip="会话列表" AutomationProperties.Name="会话列表"
+                                 IsChecked="{Binding SessionListVisible, Mode=OneWay}" Click="ChangeSessionView" />
+                    <RadioButton x:Name="SessionDetailsTab" Style="{StaticResource SessionViewTab}" GroupName="SessionView"
+                                 Content="详情" ToolTip="会话详情" AutomationProperties.Name="会话详情"
+                                 IsChecked="{Binding SessionDetailsOpen, Mode=OneWay}" Click="ChangeSessionView" />
+                    <RadioButton x:Name="TodoTab" Style="{StaticResource SessionViewTab}" GroupName="SessionView"
+                                 Content="TODO" ToolTip="待办清单" AutomationProperties.Name="待办清单"
+                                 IsChecked="{Binding TodoVisible, Mode=OneWay}" Click="ChangeSessionView" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,1"
+                            Visibility="{Binding MonitorViewsVisible, Converter={StaticResource BooleanVisibility}}">
+                    <Button x:Name="TagFilterButton" Click="OpenTagFilter" ToolTip="按标签筛选"
+                            AutomationProperties.Name="按标签筛选"
+                            AutomationProperties.ItemStatus="{Binding TagFilterCount, StringFormat='已选 {0} 个标签'}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SessionToolbarAction}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasTagFilter}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="M 0 0 H 12 L 7.5 5.5 V 11 L 4.5 9.5 V 5.5 Z"
+                                  Stroke="{Binding Foreground, ElementName=TagFilterButton}" StrokeThickness="1.15"
+                                  StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <TextBlock Text="筛选" VerticalAlignment="Center" />
+                            <TextBlock Margin="5,0,0,0" Text="{Binding TagFilterCount}" FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       Visibility="{Binding HasTagFilter, Converter={StaticResource BooleanVisibility}}" />
+                        </StackPanel>
+                    </Button>
+                    <Border Width="1" Height="14" Margin="6,0,0,0" VerticalAlignment="Center"
+                            Background="{DynamicResource BorderBrush}" IsHitTestVisible="False" />
+                    <ComboBox x:Name="SortBox" Style="{StaticResource SortSelector}" ToolTip="会话排序"
+                              AutomationProperties.Name="会话排序" SelectedIndex="{Binding SortMode, Mode=TwoWay}">
+                        <ComboBoxItem Content="最近更新" />
+                        <ComboBoxItem Content="Project 名称" />
+                    </ComboBox>
                 </StackPanel>
             </Grid>
-        </Border>
 
-        <Grid Grid.Row="1" x:Name="SessionToolbar" Height="39" Margin="18,3,18,8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Border Grid.ColumnSpan="2" Height="1" VerticalAlignment="Bottom" IsHitTestVisible="False"
-                    Background="{DynamicResource BorderBrush}" />
-            <StackPanel Orientation="Horizontal" KeyboardNavigation.DirectionalNavigation="Cycle">
-                <RadioButton x:Name="SessionListTab" Style="{StaticResource SessionViewTab}" GroupName="SessionView"
-                             Content="会话" ToolTip="会话列表" AutomationProperties.Name="会话列表"
-                             IsChecked="{Binding SessionListVisible, Mode=OneWay}" Click="ChangeSessionView" />
-                <RadioButton x:Name="SessionDetailsTab" Style="{StaticResource SessionViewTab}" GroupName="SessionView"
-                             Content="详情" ToolTip="会话详情" AutomationProperties.Name="会话详情"
-                             IsChecked="{Binding SessionDetailsOpen, Mode=OneWay}" Click="ChangeSessionView" />
-                <RadioButton x:Name="TodoTab" Style="{StaticResource SessionViewTab}" GroupName="SessionView"
-                             Content="TODO" ToolTip="待办清单" AutomationProperties.Name="待办清单"
-                             IsChecked="{Binding TodoVisible, Mode=OneWay}" Click="ChangeSessionView" />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,1"
-                        Visibility="{Binding MonitorViewsVisible, Converter={StaticResource BooleanVisibility}}">
-                <Button x:Name="TagFilterButton" Click="OpenTagFilter" ToolTip="按标签筛选"
-                        AutomationProperties.Name="按标签筛选"
-                        AutomationProperties.ItemStatus="{Binding TagFilterCount, StringFormat='已选 {0} 个标签'}">
-                    <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource SessionToolbarAction}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding HasTagFilter}" Value="True">
-                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                    <StackPanel Orientation="Horizontal">
-                        <Path Data="M 0 0 H 12 L 7.5 5.5 V 11 L 4.5 9.5 V 5.5 Z"
-                              Stroke="{Binding Foreground, ElementName=TagFilterButton}" StrokeThickness="1.15"
-                              StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,5,0" />
-                        <TextBlock Text="筛选" VerticalAlignment="Center" />
-                        <TextBlock Margin="5,0,0,0" Text="{Binding TagFilterCount}" FontWeight="SemiBold"
-                                   VerticalAlignment="Center"
-                                   Visibility="{Binding HasTagFilter, Converter={StaticResource BooleanVisibility}}" />
-                    </StackPanel>
-                </Button>
-                <Border Width="1" Height="14" Margin="6,0,0,0" VerticalAlignment="Center"
-                        Background="{DynamicResource BorderBrush}" IsHitTestVisible="False" />
-                <ComboBox x:Name="SortBox" Style="{StaticResource SortSelector}" ToolTip="会话排序"
-                          AutomationProperties.Name="会话排序" SelectedIndex="{Binding SortMode, Mode=TwoWay}">
-                    <ComboBoxItem Content="最近更新" />
-                    <ComboBoxItem Content="Project 名称" />
-                </ComboBox>
-            </StackPanel>
-        </Grid>
-
-        <ScrollViewer x:Name="ThreadScroll" Grid.Row="2" Margin="18,0"
-                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                      PanningMode="VerticalOnly">
-            <ScrollViewer.Style>
-                <Style TargetType="ScrollViewer" BasedOn="{StaticResource ThreadListScroll}">
-                    <Setter Property="Visibility" Value="{Binding SessionListVisible, Converter={StaticResource BooleanVisibility}}" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding TagResultsEmpty}" Value="True">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </ScrollViewer.Style>
-            <StackPanel>
-                <Expander Style="{StaticResource ThreadGroup}" IsExpanded="True" AutomationProperties.Name="运行中">
-                    <Expander.Header>
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="6" Height="6" Margin="0,0,8,0" Fill="{DynamicResource AccentBrush}" />
-                            <TextBlock Text="运行中" Style="{StaticResource GroupTitle}" />
-                            <Border Style="{StaticResource GroupCount}">
-                                <TextBlock Text="{Binding RunningCount}" Style="{StaticResource GroupNumber}" />
-                            </Border>
-                            <Border x:Name="WaitingBadge">
-                                <Border.Style>
-                                    <Style TargetType="Border" BasedOn="{StaticResource GroupCount}">
-                                        <Setter Property="Background" Value="{DynamicResource AccentSurfaceBrush}" />
+            <ScrollViewer x:Name="ThreadScroll" Grid.Row="2" Margin="18,0"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          PanningMode="VerticalOnly">
+                <ScrollViewer.Style>
+                    <Style TargetType="ScrollViewer" BasedOn="{StaticResource ThreadListScroll}">
+                        <Setter Property="Visibility" Value="{Binding SessionListVisible, Converter={StaticResource BooleanVisibility}}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding TagResultsEmpty}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ScrollViewer.Style>
+                <StackPanel>
+                    <Expander Style="{StaticResource ThreadGroup}" IsExpanded="True" AutomationProperties.Name="运行中">
+                        <Expander.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="6" Height="6" Margin="0,0,8,0" Fill="{DynamicResource AccentBrush}" />
+                                <TextBlock Text="运行中" Style="{StaticResource GroupTitle}" />
+                                <Border Style="{StaticResource GroupCount}">
+                                    <TextBlock Text="{Binding RunningCount}" Style="{StaticResource GroupNumber}" />
+                                </Border>
+                                <Border x:Name="WaitingBadge">
+                                    <Border.Style>
+                                        <Style TargetType="Border" BasedOn="{StaticResource GroupCount}">
+                                            <Setter Property="Background" Value="{DynamicResource AccentSurfaceBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding WaitingCount}" Value="0">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock Text="{Binding WaitingCount, StringFormat='等待响应 {0}'}"
+                                               Style="{StaticResource GroupNumber}" />
+                                </Border>
+                            </StackPanel>
+                        </Expander.Header>
+                        <Grid>
+                            <ItemsControl x:Name="RunningList" ItemsSource="{Binding Running}" ItemTemplate="{StaticResource ThreadRow}" />
+                            <TextBlock Text="暂无正在运行的会话" Margin="10,9">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding WaitingCount}" Value="0">
-                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            <DataTrigger Binding="{Binding HasItems, ElementName=RunningList}" Value="False">
+                                                <Setter Property="Visibility" Value="Visible" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
-                                </Border.Style>
-                                <TextBlock Text="{Binding WaitingCount, StringFormat='等待响应 {0}'}"
-                                           Style="{StaticResource GroupNumber}" />
-                            </Border>
-                        </StackPanel>
-                    </Expander.Header>
-                    <Grid>
-                        <ItemsControl x:Name="RunningList" ItemsSource="{Binding Running}" ItemTemplate="{StaticResource ThreadRow}" />
-                        <TextBlock Text="暂无正在运行的会话" Margin="10,9">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasItems, ElementName=RunningList}" Value="False">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </Grid>
-                </Expander>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </Expander>
 
-                <Expander Style="{StaticResource ThreadGroup}" IsExpanded="True" AutomationProperties.Name="处理中">
-                    <Expander.Header>
+                    <Expander Style="{StaticResource ThreadGroup}" IsExpanded="True" AutomationProperties.Name="处理中">
+                        <Expander.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="6" Height="6" Margin="0,0,8,0" Fill="{DynamicResource MutedBrush}" />
+                                <TextBlock Text="处理中" Style="{StaticResource GroupTitle}" />
+                                <Border Style="{StaticResource GroupCount}">
+                                    <TextBlock Text="{Binding ProcessingCount}" Style="{StaticResource GroupNumber}" />
+                                </Border>
+                            </StackPanel>
+                        </Expander.Header>
+                        <Grid>
+                            <ItemsControl x:Name="ProcessingList" ItemsSource="{Binding Processing}" ItemTemplate="{StaticResource ThreadRow}" />
+                            <TextBlock Text="暂无处理中的会话" Margin="10,9">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasItems, ElementName=ProcessingList}" Value="False">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </Expander>
+
+                    <Expander Style="{StaticResource ThreadGroup}" IsExpanded="False" AutomationProperties.Name="已完成">
+                        <Expander.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="6" Height="6" Margin="0,0,8,0" Fill="{DynamicResource SuccessBrush}" />
+                                <TextBlock Text="已完成" Style="{StaticResource GroupTitle}" />
+                                <Border Style="{StaticResource GroupCount}">
+                                    <TextBlock Text="{Binding CompletedCount}" Style="{StaticResource GroupNumber}" />
+                                </Border>
+                            </StackPanel>
+                        </Expander.Header>
+                        <Grid>
+                            <ItemsControl x:Name="CompletedList" ItemsSource="{Binding Completed}" ItemTemplate="{StaticResource ThreadRow}" />
+                            <TextBlock Text="暂无已完成的会话" Margin="10,9">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasItems, ElementName=CompletedList}" Value="False">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </Expander>
+                </StackPanel>
+            </ScrollViewer>
+
+            <Border Grid.Row="2" Margin="18,0"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                    Background="{DynamicResource CanvasBrush}" CornerRadius="10" Padding="9,7">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="{Binding SessionDetailsOpen, Converter={StaticResource BooleanVisibility}}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding TagResultsEmpty}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Button x:Name="FitSessionCanvasButton" Style="{StaticResource SessionToolbarAction}"
+                            HorizontalAlignment="Right" Height="25" MinHeight="0" Padding="5,2" Margin="0,0,0,2"
+                            ToolTip="缩放并居中会话画布" AutomationProperties.Name="适应窗口" Click="FitSessionCanvas">
                         <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="6" Height="6" Margin="0,0,8,0" Fill="{DynamicResource MutedBrush}" />
-                            <TextBlock Text="处理中" Style="{StaticResource GroupTitle}" />
-                            <Border Style="{StaticResource GroupCount}">
-                                <TextBlock Text="{Binding ProcessingCount}" Style="{StaticResource GroupNumber}" />
-                            </Border>
+                            <Path Data="{StaticResource FitCanvasGlyph}" Width="13" Height="13" Stretch="Uniform"
+                                  Stroke="{Binding Foreground, ElementName=FitSessionCanvasButton}" StrokeThickness="1.3"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  Margin="0,0,5,0" VerticalAlignment="Center" />
+                            <TextBlock Text="适应窗口" VerticalAlignment="Center" />
                         </StackPanel>
-                    </Expander.Header>
-                    <Grid>
-                        <ItemsControl x:Name="ProcessingList" ItemsSource="{Binding Processing}" ItemTemplate="{StaticResource ThreadRow}" />
-                        <TextBlock Text="暂无处理中的会话" Margin="10,9">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasItems, ElementName=ProcessingList}" Value="False">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </Grid>
-                </Expander>
+                    </Button>
+                    <local:FlowViewport x:Name="DetailsScroll" Grid.Row="1" Style="{StaticResource ThreadListScroll}"
+                                        VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Hidden"
+                                        CanContentScroll="False" PanningMode="Both" AutomationProperties.Name="可拖动的会话画布">
+                        <local:FlowViewport.Chart>
+                            <local:SessionFlowChart x:Name="FlowChart" MinWidth="310" MaxWidth="620"
+                                                    AutomationProperties.Name="会话与项目桑基图" />
+                        </local:FlowViewport.Chart>
+                    </local:FlowViewport>
+                </Grid>
+            </Border>
 
-                <Expander Style="{StaticResource ThreadGroup}" IsExpanded="False" AutomationProperties.Name="已完成">
-                    <Expander.Header>
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="6" Height="6" Margin="0,0,8,0" Fill="{DynamicResource SuccessBrush}" />
-                            <TextBlock Text="已完成" Style="{StaticResource GroupTitle}" />
-                            <Border Style="{StaticResource GroupCount}">
-                                <TextBlock Text="{Binding CompletedCount}" Style="{StaticResource GroupNumber}" />
-                            </Border>
-                        </StackPanel>
-                    </Expander.Header>
-                    <Grid>
-                        <ItemsControl x:Name="CompletedList" ItemsSource="{Binding Completed}" ItemTemplate="{StaticResource ThreadRow}" />
-                        <TextBlock Text="暂无已完成的会话" Margin="10,9">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasItems, ElementName=CompletedList}" Value="False">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </Grid>
-                </Expander>
-            </StackPanel>
-        </ScrollViewer>
+            <Border Grid.Row="2" Margin="18,0" Padding="12" CornerRadius="10"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                    Background="{DynamicResource PanelBrush}"
+                    Visibility="{Binding TagResultsEmpty, Converter={StaticResource BooleanVisibility}}">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource SecondaryText}" Text="没有符合所选标签的会话"
+                               TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                    <Button Style="{StaticResource ToolbarControl}" Command="{Binding ClearTagFilterCommand}"
+                            Content="清除标签筛选" HorizontalAlignment="Center" Margin="0,9,0,0" />
+                </StackPanel>
+            </Border>
 
-        <Border Grid.Row="2" Margin="18,0"
-                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-                Background="{DynamicResource CanvasBrush}" CornerRadius="10" Padding="9,7">
-            <Border.Style>
-                <Style TargetType="Border">
-                    <Setter Property="Visibility" Value="{Binding SessionDetailsOpen, Converter={StaticResource BooleanVisibility}}" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding TagResultsEmpty}" Value="True">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Border.Style>
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <Button x:Name="FitSessionCanvasButton" Style="{StaticResource SessionToolbarAction}"
-                        HorizontalAlignment="Right" Height="25" MinHeight="0" Padding="5,2" Margin="0,0,0,2"
-                        ToolTip="缩放并居中会话画布" AutomationProperties.Name="适应窗口" Click="FitSessionCanvas">
-                    <StackPanel Orientation="Horizontal">
-                        <Path Data="{StaticResource FitCanvasGlyph}" Width="13" Height="13" Stretch="Uniform"
-                              Stroke="{Binding Foreground, ElementName=FitSessionCanvasButton}" StrokeThickness="1.3"
-                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Margin="0,0,5,0" VerticalAlignment="Center" />
-                        <TextBlock Text="适应窗口" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <local:FlowViewport x:Name="DetailsScroll" Grid.Row="1" Style="{StaticResource ThreadListScroll}"
-                                    VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Hidden"
-                                    CanContentScroll="False" PanningMode="Both" AutomationProperties.Name="可拖动的会话画布">
-                    <local:FlowViewport.Chart>
-                        <local:SessionFlowChart x:Name="FlowChart" MinWidth="310" MaxWidth="620"
-                                                AutomationProperties.Name="会话与项目桑基图" />
-                    </local:FlowViewport.Chart>
-                </local:FlowViewport>
-            </Grid>
-        </Border>
+            <ContentControl x:Name="TodoContent" Grid.Row="2" Margin="18,0" Focusable="False" IsTabStop="False"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                            Visibility="{Binding TodoVisible, Converter={StaticResource BooleanVisibility}}" />
 
-        <Border Grid.Row="2" Margin="18,0" Padding="12" CornerRadius="10"
-                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-                Background="{DynamicResource PanelBrush}"
-                Visibility="{Binding TagResultsEmpty, Converter={StaticResource BooleanVisibility}}">
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock Style="{StaticResource SecondaryText}" Text="没有符合所选标签的会话"
-                           TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
-                <Button Style="{StaticResource ToolbarControl}" Command="{Binding ClearTagFilterCommand}"
-                        Content="清除标签筛选" HorizontalAlignment="Center" Margin="0,9,0,0" />
-            </StackPanel>
-        </Border>
+            <Border Grid.Row="3" Margin="18,8,18,0" Padding="8,5,8,3" CornerRadius="9"
+                    Visibility="{Binding MonitorViewsVisible, Converter={StaticResource BooleanVisibility}}"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                    Background="{DynamicResource CanvasBrush}">
+                <local:HostLoadChart x:Name="HostChart" Height="122" Samples="{Binding HostSamples}" />
+            </Border>
 
-        <ContentControl x:Name="TodoContent" Grid.Row="2" Margin="18,0" Focusable="False" IsTabStop="False"
-                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                        Visibility="{Binding TodoVisible, Converter={StaticResource BooleanVisibility}}" />
+            <TextBlock Grid.Row="4" Margin="18,8,18,11" Style="{StaticResource SecondaryText}" Text="{Binding FooterStatus}"
+                       ToolTip="{Binding FooterStatus}" AutomationProperties.LiveSetting="Polite" />
 
-        <Border Grid.Row="3" Margin="18,8,18,0" Padding="8,5,8,3" CornerRadius="9"
-                Visibility="{Binding MonitorViewsVisible, Converter={StaticResource BooleanVisibility}}"
-                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-                Background="{DynamicResource CanvasBrush}">
-            <local:HostLoadChart x:Name="HostChart" Height="122" Samples="{Binding HostSamples}" />
-        </Border>
-
-        <TextBlock Grid.Row="4" Margin="18,8,18,11" Style="{StaticResource SecondaryText}" Text="{Binding FooterStatus}"
-                   ToolTip="{Binding FooterStatus}" AutomationProperties.LiveSetting="Polite" />
-    </Grid>
+        </Grid>
+    </Border>
 </Window>

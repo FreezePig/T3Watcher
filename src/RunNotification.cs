@@ -17,6 +17,8 @@ internal sealed class RunNotification : IDisposable
     private int pendingFailed;
     private ThreadRow? pendingThread;
     private ThreadRow? currentThread;
+    private (string Version, Action OpenRelease)? pendingUpdate;
+    private Action? currentUpdate;
 
     public RunNotification(Forms.NotifyIcon icon, Action<ThreadRow> openThread, Action openPanel)
     {
@@ -43,9 +45,24 @@ internal sealed class RunNotification : IDisposable
         ShowNext();
     }
 
+    internal void PublishUpdate(string version, Action openRelease)
+    {
+        if (disposed) return;
+        pendingUpdate = (version, openRelease);
+        ShowNext();
+    }
+
     private void ShowNext()
     {
-        if (disposed || displaying || !icon.Visible || pendingCompleted + pendingFailed == 0) return;
+        if (disposed || displaying || !icon.Visible) return;
+        if (pendingCompleted + pendingFailed == 0)
+        {
+            if (pendingUpdate is not { } update) return;
+            pendingUpdate = null;
+            currentUpdate = update.OpenRelease;
+            ShowBalloon("T3Watcher · 发现新版", $"{update.Version} 已发布，可在托盘菜单查看。", Forms.ToolTipIcon.Info);
+            return;
+        }
         currentThread = pendingThread;
         var title = currentThread is null
             ? "T3Watcher · 会话运行汇总"
@@ -56,6 +73,11 @@ internal sealed class RunNotification : IDisposable
         var style = pendingFailed > 0 ? Forms.ToolTipIcon.Error : Forms.ToolTipIcon.Info;
         pendingCompleted = pendingFailed = 0;
         pendingThread = null;
+        ShowBalloon(title, body, style);
+    }
+
+    private void ShowBalloon(string title, string body, Forms.ToolTipIcon style)
+    {
         displaying = true;
         showDeadline.Start();
         icon.ShowBalloonTip(7000, title, body, style);
@@ -74,8 +96,10 @@ internal sealed class RunNotification : IDisposable
         if (disposed) return;
         // Windows 10 can retain old balloons in Notification Center, but tray callbacks carry no notification ID.
         var target = shown && targetReliable && currentThread is { CanOpen: true } ? currentThread : null;
+        var openUpdate = shown && targetReliable ? currentUpdate : null;
         Advance();
-        if (target is null) openPanel();
+        if (openUpdate is not null) openUpdate();
+        else if (target is null) openPanel();
         else openThread(target);
     }
 
@@ -92,6 +116,7 @@ internal sealed class RunNotification : IDisposable
         displaying = false;
         shown = false;
         currentThread = null;
+        currentUpdate = null;
         showDeadline.Stop();
         _ = showDeadline.Dispatcher.BeginInvoke(ShowNext, DispatcherPriority.Background);
     }

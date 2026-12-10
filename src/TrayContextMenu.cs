@@ -12,11 +12,12 @@ internal sealed class TrayContextMenu : Forms.ContextMenuStrip
 {
     private readonly Forms.ToolStripMenuItem openItem = new("打开主面板");
     private readonly Forms.ToolStripMenuItem connectionItem = new("连接设置");
+    private readonly Forms.ToolStripMenuItem updateItem = new("检查更新");
     private readonly Forms.ToolStripMenuItem exitItem = new("完全退出");
     private readonly TrayRenderer menuRenderer = new();
     private MenuPalette? currentPalette;
 
-    public TrayContextMenu(Action open, Action connectionSettings, Action exit)
+    public TrayContextMenu(Action open, Action connectionSettings, Action checkUpdates, Action exit)
     {
         Renderer = menuRenderer;
         DropShadowEnabled = true;
@@ -24,9 +25,13 @@ internal sealed class TrayContextMenu : Forms.ContextMenuStrip
         ShowImageMargin = true;
         openItem.Click += (_, _) => open();
         connectionItem.Click += (_, _) => connectionSettings();
+        updateItem.Click += (_, _) => checkUpdates();
         exitItem.Click += (_, _) => exit();
-        Items.AddRange([openItem, connectionItem, new Forms.ToolStripSeparator(), exitItem]);
+        Items.AddRange([openItem, connectionItem, updateItem, new Forms.ToolStripSeparator(), exitItem]);
     }
+
+    internal void ShowUpdateStatus(bool checking, string? version) =>
+        updateItem.Text = checking ? "正在检查更新…" : version is null ? "检查更新" : $"查看新版 {version}";
 
     protected override void OnOpening(CancelEventArgs e)
     {
@@ -40,6 +45,7 @@ internal sealed class TrayContextMenu : Forms.ContextMenuStrip
             Padding = new Forms.Padding(LogicalToDeviceUnits(5));
             UpdateIcon(openItem, DrawIcon(iconSize, palette.Accent, MenuGlyph.Panel));
             UpdateIcon(connectionItem, DrawIcon(iconSize, palette.Accent, MenuGlyph.Connection));
+            UpdateIcon(updateItem, DrawIcon(iconSize, palette.Accent, MenuGlyph.Update));
             UpdateIcon(exitItem, DrawIcon(iconSize, palette.Muted, MenuGlyph.Exit));
         }
         base.OnOpening(e);
@@ -51,6 +57,7 @@ internal sealed class TrayContextMenu : Forms.ContextMenuStrip
         {
             UpdateIcon(openItem, null);
             UpdateIcon(connectionItem, null);
+            UpdateIcon(updateItem, null);
             UpdateIcon(exitItem, null);
         }
         base.Dispose(disposing);
@@ -85,6 +92,10 @@ internal sealed class TrayContextMenu : Forms.ContextMenuStrip
                 drawing.DrawLine(ink, 5, 3.5f, 7, 3.5f);
                 drawing.DrawEllipse(ink, 1, 1.5f, 4, 4);
                 break;
+            case MenuGlyph.Update:
+                drawing.DrawArc(ink, -6, -6, 12, 12, -54, 300);
+                drawing.DrawLines(ink, [new PointF(3.55f, -7), new(3.55f, -4.85f), new(6.5f, -4.85f)]);
+                break;
             case MenuGlyph.Exit:
                 drawing.DrawLines(ink, [new PointF(0, -6), new(-6, -6), new(-6, 6), new(0, 6)]);
                 drawing.DrawLine(ink, -1, 0, 7, 0);
@@ -94,7 +105,7 @@ internal sealed class TrayContextMenu : Forms.ContextMenuStrip
         return image;
     }
 
-    private enum MenuGlyph { Panel, Connection, Exit }
+    private enum MenuGlyph { Panel, Connection, Update, Exit }
 
     private readonly record struct MenuPalette(
         Color Surface, Color Text, Color Muted, Color Border, Color Hover, Color HoverText, Color Accent)

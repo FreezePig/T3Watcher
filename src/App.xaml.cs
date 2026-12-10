@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Threading;
 using Application = System.Windows.Application;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
@@ -15,10 +16,19 @@ public partial class App : Application
     private Stream? trayImageStream;
     private RunNotification? runNotification;
     private ConnectionSettingsWindow? connectionSettings;
+    private SingleInstance? singleInstance;
     private bool exiting;
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        singleInstance = SingleInstance.StartOrActivate("T3Watcher", () =>
+            Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(ShowMainPanel)));
+        if (singleInstance is null)
+        {
+            Shutdown();
+            return;
+        }
+
         base.OnStartup(e);
 
         var iconUri = new Uri("/T3Watcher;component/Assets/T3Watcher.ico", UriKind.Relative);
@@ -27,7 +37,7 @@ public partial class App : Application
         trayImageStream = iconResource.Stream;
         trayImage = new Drawing.Icon(trayImageStream, Forms.SystemInformation.SmallIconSize);
 
-        trayMenu = new TrayContextMenu(ShowMainPanel, ShowConnectionSettings, () =>
+        trayMenu = new TrayContextMenu(ShowMainPanel, ShowConnectionSettings, OnUpdateMenuClick, () =>
         {
             exiting = true;
             Shutdown();
@@ -52,6 +62,7 @@ public partial class App : Application
         runNotification = new RunNotification(trayIcon, window.OpenRunNotification, ShowMainPanel);
         window.RunsFinished += runNotification.Publish;
         window.Show();
+        StartReleaseChecks();
     }
 
     private void HideMainPanel(object? sender, CancelEventArgs e)
@@ -66,8 +77,8 @@ public partial class App : Application
     {
         if (exiting || MainWindow is not { } window) return;
 
-        if (!window.IsVisible) window.Show();
         if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        if (!window.IsVisible) window.Show();
         window.Activate();
     }
 
@@ -95,6 +106,8 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        exiting = true;
+        StopReleaseChecks();
         runNotification?.Dispose();
         if (trayIcon is not null)
         {
@@ -104,6 +117,7 @@ public partial class App : Application
         trayMenu?.Dispose();
         trayImage?.Dispose();
         trayImageStream?.Dispose();
+        singleInstance?.Dispose();
         base.OnExit(e);
     }
 }

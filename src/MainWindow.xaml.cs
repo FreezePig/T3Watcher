@@ -18,6 +18,8 @@ namespace T3Watcher;
 public partial class MainWindow : Window
 {
     private const int UseImmersiveDarkMode = 20;
+    private const double FrameInset = 0.5;
+    private const double FrameRadius = 8;
 
     public MainWindow()
     {
@@ -46,7 +48,12 @@ public partial class MainWindow : Window
         };
         DetailsScroll.ScrollChanged += (_, _) => ReportDetailsViewport();
         DetailsScroll.IsVisibleChanged += (_, _) => ScheduleDetailsViewportReport();
-        StateChanged += (_, _) => ReportPanelVisibility();
+        WindowContent.SizeChanged += (_, _) => UpdateWindowContentClip();
+        StateChanged += (_, _) =>
+        {
+            UpdateWindowContentClip();
+            ReportPanelVisibility();
+        };
         IsVisibleChanged += (_, _) => ReportPanelVisibility();
         Loaded += async (_, _) => await model.StartAsync();
         Closed += (_, _) => model.Dispose();
@@ -76,6 +83,16 @@ public partial class MainWindow : Window
     }
 
     private void FitSessionCanvas(object sender, RoutedEventArgs args) => DetailsScroll.FitToViewport();
+
+    private void UpdateWindowContentClip()
+    {
+        var size = WindowContent.RenderSize;
+        var radius = WindowState == WindowState.Maximized ? 0 : FrameRadius;
+        WindowFrame.CornerRadius = new CornerRadius(radius);
+        WindowContentClip.Rect = new Rect(FrameInset, FrameInset,
+            Math.Max(0, size.Width - 2 * FrameInset), Math.Max(0, size.Height - 2 * FrameInset));
+        WindowContentClip.RadiusX = WindowContentClip.RadiusY = Math.Max(0, radius - FrameInset);
+    }
 
     internal static void ApplyTitleBar(Window window, bool dark)
     {

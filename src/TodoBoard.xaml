@@ -6,7 +6,7 @@
              Foreground="{DynamicResource TextBrush}"
              UseLayoutRounding="True" SnapsToDevicePixels="True">
     <UserControl.Resources>
-        <Style x:Key="TodoAction" TargetType="Button">
+        <Style x:Key="TodoActionBase" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="Padding" Value="5,4" />
@@ -24,9 +24,6 @@
                                               TextElement.Foreground="{TemplateBinding Foreground}" />
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource ControlBrush}" />
-                            </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
                                 <Setter TargetName="Surface" Property="Background" Value="{DynamicResource AccentSurfaceBrush}" />
@@ -39,8 +36,16 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="TodoAction" TargetType="Button" BasedOn="{StaticResource TodoActionBase}">
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource ControlBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="TodoField" TargetType="TextBox">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Cursor" Value="IBeam" />
             <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}" />
             <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}" />
             <Setter Property="Background" Value="Transparent" />

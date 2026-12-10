@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -110,7 +111,7 @@ internal sealed partial class TodoBoard : UserControl
 
     private Card BuildCard(Guid id)
     {
-        var frame = new Border { Margin = new Thickness(0, 0, 0, 7), Background = Brushes.Transparent };
+        var frame = new Border { Margin = new Thickness(0, 0, 0, 7), Background = Brushes.Transparent, Cursor = Cursors.Hand };
         var layer = new Grid();
         var fill = new Border { CornerRadius = new CornerRadius(8), Opacity = .78, IsHitTestVisible = false };
         fill.SetResourceReference(Border.BackgroundProperty, "PanelBrush");
@@ -141,9 +142,18 @@ internal sealed partial class TodoBoard : UserControl
         complete.Click += async (_, _) => await CompleteAsync(id);
         body.Children.Add(complete);
 
-        var title = Text("", "TextBrush", 13);
-        title.FontWeight = FontWeights.SemiBold;
-        var select = ActionButton(title);
+        var titleStyle = new Style(typeof(TextBlock));
+        var hoverTitle = new DataTrigger { Binding = new Binding(nameof(IsMouseOver)) { Source = frame }, Value = true };
+        hoverTitle.Setters.Add(new Setter(TextBlock.ForegroundProperty, new DynamicResourceExtension("AccentBrush")));
+        titleStyle.Triggers.Add(hoverTitle);
+        var title = new TextBlock
+        {
+            Style = titleStyle,
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        var select = new Button { Content = title, Style = (Style)Resources["TodoActionBase"] };
         select.MinHeight = 25;
         select.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         select.Padding = new Thickness(7, 3, 5, 3);
@@ -160,15 +170,27 @@ internal sealed partial class TodoBoard : UserControl
         Grid.SetColumn(text, 1);
         body.Children.Add(text);
 
-        text.PreviewMouseLeftButtonDown += (_, args) =>
+        select.PreviewMouseLeftButtonDown += (_, args) =>
         {
             if (args.ClickCount != 2 || editBase?.Id == id) return;
             args.Handled = true;
             BeginEdit(id);
         };
-        text.MouseLeftButtonUp += (_, _) =>
+        // Buttons handle their own clicks. The frame handles presses on labels and empty space.
+        frame.MouseLeftButtonDown += (_, args) =>
         {
-            if (editBase?.Id != id) SelectRequested?.Invoke(id);
+            if (editBase?.Id == id || args.ClickCount != 1 || !frame.CaptureMouse()) return;
+            args.Handled = true;
+        };
+        frame.MouseLeftButtonUp += (_, args) =>
+        {
+            if (!frame.IsMouseCaptured) return;
+            bool activate = editBase?.Id != id && new Rect(frame.RenderSize).Contains(args.GetPosition(frame));
+            frame.ReleaseMouseCapture();
+            args.Handled = true;
+            if (!activate) return;
+            select.Focus();
+            SelectRequested?.Invoke(id);
         };
         body.PreviewKeyDown += (_, args) =>
         {
@@ -188,7 +210,7 @@ internal sealed partial class TodoBoard : UserControl
         {
             card.Title.Text = item.Title;
             card.Title.TextDecorations = completed ? TextDecorations.Strikethrough : null;
-            card.Title.SetResourceReference(TextBlock.ForegroundProperty, completed ? "MutedBrush" : "TextBrush");
+            card.TitleButton.SetResourceReference(Control.ForegroundProperty, completed ? "MutedBrush" : "TextBrush");
             Describe(card.TitleButton, item.Title);
             AutomationProperties.SetHelpText(card.TitleButton, "双击或按 F2 修改名称");
             Describe(card.Complete, $"{(completed ? "恢复待办" : "完成待办")} {item.Title}");
@@ -215,13 +237,9 @@ internal sealed partial class TodoBoard : UserControl
             {
                 var text = Text(project.Name, "MutedBrush", 11);
                 text.MaxWidth = 130;
-                var badge = new Border
-                {
-                    Child = text, CornerRadius = new CornerRadius(4), Padding = new Thickness(5, 1, 5, 1),
-                    Margin = new Thickness(0, 0, 4, 2), ToolTip = $"{project.Name} · {project.Key.EnvironmentId}",
-                };
-                badge.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
-                card.Projects.Children.Add(badge);
+                text.Margin = new Thickness(0, 0, 10, 2);
+                text.ToolTip = $"{project.Name} · {project.Key.EnvironmentId}";
+                card.Projects.Children.Add(text);
             }
         }
         card.Projects.Visibility = projects.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
