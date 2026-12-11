@@ -9,7 +9,7 @@
     <AssemblyName>T3Watcher</AssemblyName>
     <RootNamespace>T3Watcher</RootNamespace>
     <Product>T3Watcher</Product>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
     <ApplicationIcon>Assets/T3Watcher.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
@@ -20,5 +20,8 @@
     <EmbeddedResource Include="Icons/lucide-0.564.0.zip" LogicalName="T3Watcher.Icons.Lucide.zip" />
     <None Update="Icons/LUCIDE-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Licenses/*.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PublishSingleFile)' == 'true' And '$(SelfContained)' == 'true' And '$(IncludeNativeLibrariesForSelfExtract)' == 'true'">
+    <AssemblyMetadata Include="T3WatcherPortable" Value="true" />
   </ItemGroup>
 </Project>

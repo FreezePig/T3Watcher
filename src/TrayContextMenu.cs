@@ -30,8 +30,18 @@ internal sealed class TrayContextMenu : Forms.ContextMenuStrip
         Items.AddRange([openItem, connectionItem, updateItem, new Forms.ToolStripSeparator(), exitItem]);
     }
 
-    internal void ShowUpdateStatus(bool checking, string? version) =>
-        updateItem.Text = checking ? "正在检查更新…" : version is null ? "检查更新" : $"查看新版 {version}";
+    internal void ShowUpdateStatus(bool checking, string? version, bool canInstall)
+    {
+        updateItem.Enabled = true;
+        updateItem.Text = checking ? "正在检查更新…" : version is null ? "检查更新"
+            : canInstall ? $"安装新版 {version}" : $"查看新版 {version}";
+    }
+
+    internal void ShowUpdateProgress(string status)
+    {
+        updateItem.Text = status;
+        updateItem.Enabled = false;
+    }
 
     protected override void OnOpening(CancelEventArgs e)
     {

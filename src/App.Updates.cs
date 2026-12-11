@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Threading;
 
@@ -14,6 +16,7 @@ public partial class App
     private Version? notifiedVersion;
     private bool checkingRelease;
     private bool showReleaseResult;
+    private bool installingRelease;
 
     private void StartReleaseChecks()
     {
@@ -28,39 +31,38 @@ public partial class App
 
     private void OnUpdateMenuClick()
     {
-        if (availableRelease?.ReleasePage is { } page) OpenReleasePage(page);
+        if (installingRelease || exiting) return;
+        if (!checkingRelease && availableRelease is { } release) _ = OfferReleaseAsync(release);
         else _ = CheckReleaseAsync(interactive: true);
     }
 
     private async Task CheckReleaseAsync(bool interactive = false)
     {
-        if (exiting || releaseChecker is not { } checker || releaseLifetime is not { } lifetime ||
+        if (exiting || installingRelease || releaseChecker is not { } checker || releaseLifetime is not { } lifetime ||
             trayMenu is not TrayContextMenu menu) return;
 
         showReleaseResult |= interactive;
         if (checkingRelease) return;
         checkingRelease = true;
-        menu.ShowUpdateStatus(true, null);
+        menu.ShowUpdateStatus(true, null, false);
         var cancellationToken = lifetime.Token;
         try
         {
             var result = await checker.CheckAsync(cancellationToken);
             if (exiting || cancellationToken.IsCancellationRequested) return;
 
-            if (result.Status == GitHubUpdateStatus.Available && result.LatestVersion is { } version && result.ReleasePage is { } page)
+            if (result.Status == GitHubUpdateStatus.Available && result.LatestVersion is { } version)
             {
                 availableRelease = result;
                 if (showReleaseResult)
                 {
                     notifiedVersion = version;
-                    if (ShowUpdateMessage(result.Message + "\n\n前往 GitHub 查看新版？", MessageBoxButton.YesNo, MessageBoxImage.Information)
-                        == MessageBoxResult.Yes)
-                        OpenReleasePage(page);
+                    await OfferReleaseAsync(result);
                 }
                 else if (notifiedVersion != version)
                 {
                     notifiedVersion = version;
-                    runNotification?.PublishUpdate(ReleaseLabel(version), () => OpenReleasePage(page));
+                    runNotification?.PublishUpdate(ReleaseLabel(version), OnUpdateMenuClick);
                 }
             }
             else
@@ -76,8 +78,78 @@ public partial class App
             checkingRelease = false;
             showReleaseResult = false;
             if (!exiting && !cancellationToken.IsCancellationRequested)
-                menu.ShowUpdateStatus(false, availableRelease?.LatestVersion is { } latest ? ReleaseLabel(latest) : null);
+                RefreshUpdateMenu();
         }
+    }
+
+    private async Task OfferReleaseAsync(GitHubUpdateResult release)
+    {
+        if (exiting || installingRelease || trayMenu is not TrayContextMenu menu ||
+            releaseChecker is not { } checker || releaseLifetime is not { } lifetime) return;
+        var cancellationToken = lifetime.Token;
+        installingRelease = true;
+        try
+        {
+            if (!PortableUpdate.IsSupported || release.Asset is not { } asset || release.LatestVersion is not { } version)
+            {
+                if (release.ReleasePage is { } page &&
+                    ShowUpdateMessage(release.Message + "\n\n此版本可在 GitHub 发布页查看。现在打开？",
+                        MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                    OpenReleasePage(page);
+                return;
+            }
+
+            double sizeMiB = asset.Size / (1024d * 1024);
+            if (ShowUpdateMessage($"{release.Message}\n下载大小约 {sizeMiB:0} MB。现在安装？安装后应用会自动重启。",
+                MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
+
+            menu.ShowUpdateProgress("正在下载更新…");
+            using var update = new PortableUpdate();
+            var progress = new Progress<int>(percent =>
+            {
+                if (installingRelease && !exiting)
+                    menu.ShowUpdateProgress(percent < 100 ? $"正在下载更新 {percent}%…" : "正在验证更新…");
+            });
+            await update.PrepareAsync(checker, asset, version, progress, cancellationToken);
+            if (exiting || cancellationToken.IsCancellationRequested) return;
+            menu.ShowUpdateProgress("正在安装更新…");
+            update.Start();
+            exiting = true;
+            Shutdown();
+        }
+        catch (OperationCanceledException)
+        {
+            if (!cancellationToken.IsCancellationRequested) ShowInstallFailure("下载更新超时，请稍后重试。");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            ShowInstallFailure("当前安装目录无法写入。请检查目录权限后重试。");
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or HttpRequestException or
+            Win32Exception or BadImageFormatException)
+        {
+            ShowInstallFailure("无法安装更新。\n\n" + error.Message);
+        }
+        finally
+        {
+            installingRelease = false;
+            if (!exiting && !cancellationToken.IsCancellationRequested) RefreshUpdateMenu();
+        }
+    }
+
+    private void ShowInstallFailure(string message)
+    {
+        if (exiting) return;
+        availableRelease = null;
+        ShowUpdateMessage(message, MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    private void RefreshUpdateMenu()
+    {
+        if (trayMenu is TrayContextMenu menu)
+            menu.ShowUpdateStatus(checkingRelease,
+                availableRelease?.LatestVersion is { } version ? ReleaseLabel(version) : null,
+                PortableUpdate.IsSupported && availableRelease?.Asset is not null);
     }
 
     private static string ReleaseLabel(Version version) => "v" + GitHubReleaseUpdate.FormatVersion(version);

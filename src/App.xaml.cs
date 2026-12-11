@@ -21,6 +21,13 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        if (PortableUpdate.TryApply(e.Args, out var updateError))
+        {
+            if (updateError is not null) ShowUpdateMessage(updateError, MessageBoxButton.OK, MessageBoxImage.Warning);
+            Shutdown(updateError is null ? 0 : 1);
+            return;
+        }
+
         singleInstance = SingleInstance.StartOrActivate("T3Watcher", () =>
             Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(ShowMainPanel)));
         if (singleInstance is null)
@@ -62,6 +69,7 @@ public partial class App : Application
         runNotification = new RunNotification(trayIcon, window.OpenRunNotification, ShowMainPanel);
         window.RunsFinished += runNotification.Publish;
         window.Show();
+        PortableUpdate.Finish(e.Args);
         StartReleaseChecks();
     }
 

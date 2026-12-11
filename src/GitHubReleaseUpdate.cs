@@ -2,18 +2,22 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace T3Watcher;
 
 internal enum GitHubUpdateStatus { Available, Current, Failed }
 
+internal sealed record GitHubReleaseAsset(string Name, Uri DownloadUri, long Size, byte[] Sha256);
+
 internal sealed record GitHubUpdateResult(
-    GitHubUpdateStatus Status, Version? LatestVersion, Uri? ReleasePage, string Message);
+    GitHubUpdateStatus Status, Version? LatestVersion, Uri? ReleasePage, string Message, GitHubReleaseAsset? Asset = null);
 
 internal sealed class GitHubReleaseUpdate : IDisposable
 {
     private static readonly Uri LatestReleaseApi = new("https://api.github.com/repos/FreezePig/T3Watcher/releases/latest");
+    internal const long MaximumPackageSize = 256 * 1024 * 1024;
     internal static Uri ReleasesPage { get; } = new("https://github.com/FreezePig/T3Watcher/releases");
     internal static Version CurrentVersion { get; } = typeof(GitHubReleaseUpdate).Assembly.GetName().Version ?? new(0, 0);
 
@@ -27,15 +31,16 @@ internal sealed class GitHubReleaseUpdate : IDisposable
             MaxResponseContentBufferSize = 1024 * 1024,
         };
         client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("T3Watcher", FormatVersion(CurrentVersion)));
-        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-        client.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2026-03-10");
     }
 
     internal async Task<GitHubUpdateResult> CheckAsync(CancellationToken cancellationToken = default)
     {
         try
         {
-            using var response = await client.GetAsync(LatestReleaseApi, cancellationToken).ConfigureAwait(false);
+            using var request = new HttpRequestMessage(HttpMethod.Get, LatestReleaseApi);
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+            request.Headers.Add("X-GitHub-Api-Version", "2026-03-10");
+            using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 return Failure(response.StatusCode switch
                 {
@@ -60,7 +65,8 @@ internal sealed class GitHubReleaseUpdate : IDisposable
             var link = new Uri($"{ReleasesPage}/tag/{tag}");
             int comparison = Normalize(latest).CompareTo(Normalize(CurrentVersion));
             if (comparison > 0)
-                return new(GitHubUpdateStatus.Available, latest, link, $"发现新版 v{FormatVersion(latest)}。");
+                return new(GitHubUpdateStatus.Available, latest, link,
+                    $"发现新版 v{FormatVersion(latest)}。", FindWindowsAsset(release, tag!));
 
             var current = $"v{FormatVersion(CurrentVersion)}";
             var message = comparison == 0 ? $"当前已是最新版本 {current}。"
@@ -79,6 +85,95 @@ internal sealed class GitHubReleaseUpdate : IDisposable
         {
             return Failure("无法读取 GitHub 的版本信息。");
         }
+    }
+
+    private static GitHubReleaseAsset? FindWindowsAsset(JsonElement release, string tag)
+    {
+        if (!release.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return null;
+        string name = $"T3Watcher-{tag}-win-x64.zip";
+        var expectedUri = new Uri($"{ReleasesPage}/download/{tag}/{name}");
+        foreach (var asset in assets.EnumerateArray())
+        {
+            if (asset.ValueKind != JsonValueKind.Object ||
+                ReadString(asset, "name") != name || ReadString(asset, "state") != "uploaded" ||
+                ReadString(asset, "browser_download_url") != expectedUri.AbsoluteUri ||
+                !asset.TryGetProperty("size", out var sizeField) || sizeField.ValueKind != JsonValueKind.Number ||
+                !sizeField.TryGetInt64(out long size) || size is <= 0 or > MaximumPackageSize) continue;
+
+            var digest = ReadString(asset, "digest");
+            const string prefix = "sha256:";
+            if (digest is null || !digest.StartsWith(prefix, StringComparison.Ordinal) || digest.Length != prefix.Length + 64)
+                continue;
+            var hash = digest[prefix.Length..];
+            if (hash.All(char.IsAsciiHexDigit)) return new(name, expectedUri, size, Convert.FromHexString(hash));
+        }
+        return null;
+    }
+
+    private static string? ReadString(JsonElement element, string property) =>
+        element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    internal async Task DownloadAsync(GitHubReleaseAsset asset, string destination, IProgress<int>? progress,
+        CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(10));
+        using var response = await OpenDownloadAsync(asset.DownloadUri, timeout.Token).ConfigureAwait(false);
+        if (response.Content.Headers.ContentLength is long length && length != asset.Size)
+            throw new InvalidDataException("更新包的大小与 GitHub 发布记录不符。");
+
+        await using (var source = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false))
+            await CopyExactAsync(source, destination, asset.Size, progress, timeout.Token).ConfigureAwait(false);
+
+        await using var package = File.OpenRead(destination);
+        var digest = await SHA256.HashDataAsync(package, timeout.Token).ConfigureAwait(false);
+        if (!digest.AsSpan().SequenceEqual(asset.Sha256))
+            throw new InvalidDataException("更新包的 SHA-256 校验失败。");
+    }
+
+    private async Task<HttpResponseMessage> OpenDownloadAsync(Uri uri, CancellationToken cancellationToken)
+    {
+        for (int redirects = 0; redirects < 5; redirects++)
+        {
+            var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.OK) return response;
+            var status = response.StatusCode;
+            var location = response.Headers.Location;
+            response.Dispose();
+            if ((int)status is not (301 or 302 or 303 or 307 or 308))
+                throw new HttpRequestException($"GitHub 下载失败（HTTP {(int)status}）。");
+            if (location is null || !Uri.TryCreate(uri, location, out var next) ||
+                next.Scheme != Uri.UriSchemeHttps || !next.IsDefaultPort || next.UserInfo.Length != 0 ||
+                next.Host is not ("release-assets.githubusercontent.com" or "objects.githubusercontent.com"))
+                throw new InvalidDataException("GitHub 返回了无法验证的更新下载地址。");
+            uri = next;
+        }
+        throw new InvalidDataException("GitHub 更新下载重定向过多。");
+    }
+
+    internal static async Task CopyExactAsync(Stream source, string destination, long size, IProgress<int>? progress,
+        CancellationToken cancellationToken)
+    {
+        await using var target = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+            bufferSize: 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        var buffer = new byte[81920];
+        long written = 0;
+        int lastPercent = 0;
+        int bytes;
+        while ((bytes = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            written += bytes;
+            if (written > size) throw new InvalidDataException("更新文件的大小超出发布记录。");
+            await target.WriteAsync(buffer.AsMemory(0, bytes), cancellationToken).ConfigureAwait(false);
+            int percent = (int)(written * 100 / size);
+            if (progress is not null && percent != lastPercent)
+            {
+                lastPercent = percent;
+                progress.Report(percent);
+            }
+        }
+        if (written != size) throw new InvalidDataException("更新文件未完整下载或解压。");
     }
 
     private static Version? ParseStableTag(string? tag)
