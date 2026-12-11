@@ -41,7 +41,18 @@ internal sealed record ThreadRow(
     public string? TagColor1 { get; init; }
     public string? TagColor2 { get; init; }
     public string? TagColor3 { get; init; }
-    public bool IsActive => Status is "preparing" or "queued" or "starting" or "running" or "waiting";
+    public bool IsActive => IsActiveStatus(Status);
+    internal static bool IsActiveStatus(string? status) => status is "preparing" or "queued" or "starting" or "running" or "waiting";
+    internal SessionActivity Activity { get; init; }
+    internal bool KeepsRunning => Activity is SessionActivity.Compacting or SessionActivity.Timing;
+    public bool TimingCompleted => Activity == SessionActivity.TimingCompleted;
+    public string ActivityLabel => Activity switch
+    {
+        SessionActivity.Compacting => "压缩中",
+        SessionActivity.Timing => "计时任务",
+        SessionActivity.TimingCompleted => "完成计时任务",
+        _ => "",
+    };
     public string ProjectId { get; init; } = "";
     public string AgentKey { get; init; } = "unknown";
     public string? ProviderInstanceId { get; init; }
@@ -64,7 +75,7 @@ internal sealed record ThreadRow(
         _ => null,
     };
 
-    public string StatusLabel => Status switch
+    public string StatusLabel => Activity != SessionActivity.None ? ActivityLabel : Status switch
     {
         "preparing" or "queued" or "starting" => "等待运行",
         "running" => "运行中",
@@ -115,6 +126,7 @@ internal sealed class MonitorData(McpConnection connection)
         IReadOnlyList<MonitorProject> ProjectDirectory);
 
     private Metadata? cachedMetadata;
+    private readonly SessionActivityMonitor activities = new(connection.CallAsync);
 
     public async Task<MonitorSnapshot> LoadAsync(CancellationToken ct, bool refreshMetadata = false)
     {
@@ -127,15 +139,18 @@ internal sealed class MonitorData(McpConnection connection)
         }, ct).ConfigureAwait(false);
 
         var metadata = await GetMetadataAsync(refreshMetadata, ct).ConfigureAwait(false);
+        var activity = await activities.ReadAsync(threads, refreshMetadata, ct).ConfigureAwait(false);
         var rowsById = new Dictionary<string, ThreadRow>(StringComparer.Ordinal);
 
-        foreach (var thread in threads)
+        foreach (var thread in threads.Concat(activity.ExtraThreads))
         {
             ct.ThrowIfCancellationRequested();
             var id = ReadText(thread, "threadId");
             var status = ReadText(thread, "status");
-            if (id is null || status is null || !Statuses.Contains(status) ||
-                Property(thread, "settled").ValueKind != JsonValueKind.False)
+            if (id is null || status is null) continue;
+            var phase = activity.Labels.GetValueOrDefault(id);
+            if (phase == SessionActivity.None &&
+                (!Statuses.Contains(status) || Property(thread, "settled").ValueKind != JsonValueKind.False))
                 continue;
 
             var updated = Property(thread, "updatedAt");
@@ -165,6 +180,7 @@ internal sealed class MonitorData(McpConnection connection)
                 AgentKey = agent.Key,
                 ProviderInstanceId = providerId,
                 KnownAgents = metadata.Agents,
+                Activity = phase,
                 CreatedAt = created.ValueKind == JsonValueKind.String && created.TryGetDateTimeOffset(out var time) ? time : null,
             };
         }

@@ -18,6 +18,7 @@ internal sealed class ThreadReviewState
         public string? NotifiedRunKey { get; set; }
         public ThreadGroup Group { get; set; }
         public bool Unread { get; set; }
+        public bool TimingCompleted { get; set; }
         public long LastSeenSnapshot { get; set; }
         public DateTimeOffset? CreatedAt { get; set; }
     }
@@ -34,10 +35,12 @@ internal sealed class ThreadReviewState
         long currentSnapshot = ++snapshotId;
         foreach (var row in rows)
         {
-            bool isActive = row.IsActive;
+            bool isActive = row.IsActive || row.KeepsRunning;
             bool firstSeen = !reviews.TryGetValue(row.Id, out var review);
-            bool finishedRun = !isActive && review is not null &&
-                (review.Group is ThreadGroup.Running or ThreadGroup.Hidden || IsNewRun(review, row));
+            bool timingFinished = row.TimingCompleted &&
+                (review is null || !review.TimingCompleted || IsNewRun(review, row));
+            bool finishedRun = !isActive && (timingFinished || (review is not null &&
+                (review.Group is ThreadGroup.Running or ThreadGroup.Hidden || IsNewRun(review, row))));
             if (review is null)
             {
                 review = new Review { Group = hasBaseline ? ThreadGroup.Processing : ThreadGroup.Completed, Unread = hasBaseline };
@@ -45,6 +48,7 @@ internal sealed class ThreadReviewState
             }
 
             review.RunKey = row.RunKey ?? review.RunKey;
+            review.TimingCompleted = row.TimingCompleted;
             review.CreatedAt ??= row.CreatedAt;
             review.LastSeenSnapshot = currentSnapshot;
             if (isActive)
@@ -88,7 +92,7 @@ internal sealed class ThreadReviewState
         if (reviews.EnsureCapacity(0) / 2 > reviews.Count) reviews.TrimExcess();
     }
 
-    public ThreadGroup GroupFor(ThreadRow row) => row.IsActive
+    public ThreadGroup GroupFor(ThreadRow row) => row.IsActive || row.KeepsRunning
         ? ActiveGroup(row)
         : TerminalReview(row)?.Group ?? ThreadGroup.Hidden;
 
@@ -110,12 +114,13 @@ internal sealed class ThreadReviewState
     }
 
     private Review? TerminalReview(ThreadRow row) =>
-        !row.IsActive && reviews.TryGetValue(row.Id, out var review) &&
+        !row.IsActive && !row.KeepsRunning && reviews.TryGetValue(row.Id, out var review) &&
         review.Group is ThreadGroup.Processing or ThreadGroup.Completed && !IsNewRun(review, row)
             ? review
             : null;
 
-    private static ThreadGroup ActiveGroup(ThreadRow row) => row.Status == "running" ? ThreadGroup.Running : ThreadGroup.Hidden;
+    private static ThreadGroup ActiveGroup(ThreadRow row) =>
+        row.KeepsRunning || row.Status == "running" ? ThreadGroup.Running : ThreadGroup.Hidden;
 
     private static bool RememberNotification(Review review)
     {
