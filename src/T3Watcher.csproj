@@ -9,7 +9,7 @@
     <AssemblyName>T3Watcher</AssemblyName>
     <RootNamespace>T3Watcher</RootNamespace>
     <Product>T3Watcher</Product>
-    <Version>0.4.0</Version>
+    <Version>0.4.1</Version>
     <ApplicationIcon>Assets/T3Watcher.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>

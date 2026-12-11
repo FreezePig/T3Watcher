@@ -15,7 +15,7 @@ internal sealed class McpConnection(Uri endpoint, OAuthGrant grant) : IDisposabl
     private static readonly HashSet<string> ReadOnlyTools = new(StringComparer.Ordinal)
     {
         "t3_thread_list", "t3_project_list", "orchestrator_capabilities",
-        "t3_environment_read", "t3_thread_read",
+        "t3_environment_read", "t3_thread_read", "list_scheduled_tasks",
     };
 
     private readonly HttpClient http = LocalMcp.NewHttpClient();

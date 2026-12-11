@@ -738,6 +738,21 @@
                             <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}"
                                        FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                                        Foreground="{DynamicResource TextBrush}" />
+                            <TextBlock x:Name="ActivitySubtitle" Text="{Binding ActivityLabel}" FontSize="11" Margin="0,1,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActivityLabel}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding TimingCompleted}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                 <Border x:Name="UnreadBadge" Margin="0,2,5,0" Padding="4,1" CornerRadius="5"
                                         Visibility="Collapsed" Background="{DynamicResource PanelBrush}">
