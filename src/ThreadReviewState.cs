@@ -35,11 +35,10 @@ internal sealed class ThreadReviewState
         long currentSnapshot = ++snapshotId;
         foreach (var row in rows)
         {
-            bool isActive = row.IsActive || row.KeepsRunning;
             bool firstSeen = !reviews.TryGetValue(row.Id, out var review);
             bool timingFinished = row.TimingCompleted &&
                 (review is null || !review.TimingCompleted || IsNewRun(review, row));
-            bool finishedRun = !isActive && (timingFinished || (review is not null &&
+            bool finishedRun = !row.IsActive && (timingFinished || (review is not null &&
                 (review.Group is ThreadGroup.Running or ThreadGroup.Hidden || IsNewRun(review, row))));
             if (review is null)
             {
@@ -51,7 +50,7 @@ internal sealed class ThreadReviewState
             review.TimingCompleted = row.TimingCompleted;
             review.CreatedAt ??= row.CreatedAt;
             review.LastSeenSnapshot = currentSnapshot;
-            if (isActive)
+            if (row.IsActive)
             {
                 review.Group = ActiveGroup(row);
                 review.Unread = false;
@@ -66,7 +65,8 @@ internal sealed class ThreadReviewState
             // Old restored rows can look first-seen after eviction. Keep their completion quiet.
             bool newThread = firstSeen && row.CreatedAt >= baselineAt &&
                 (latestEvictedCreation is null || row.CreatedAt > latestEvictedCreation);
-            if (hasBaseline && (finishedRun || newThread) &&
+            // Individual timing runs enter review quietly.
+            if (hasBaseline && (finishedRun || newThread) && row.Activity != SessionActivity.Timing &&
                 (row.Status is "completed" or "failed") && RememberNotification(review))
                 (finished ??= []).Add(row);
         }
@@ -92,7 +92,7 @@ internal sealed class ThreadReviewState
         if (reviews.EnsureCapacity(0) / 2 > reviews.Count) reviews.TrimExcess();
     }
 
-    public ThreadGroup GroupFor(ThreadRow row) => row.IsActive || row.KeepsRunning
+    public ThreadGroup GroupFor(ThreadRow row) => row.IsActive
         ? ActiveGroup(row)
         : TerminalReview(row)?.Group ?? ThreadGroup.Hidden;
 
@@ -114,13 +114,13 @@ internal sealed class ThreadReviewState
     }
 
     private Review? TerminalReview(ThreadRow row) =>
-        !row.IsActive && !row.KeepsRunning && reviews.TryGetValue(row.Id, out var review) &&
+        !row.IsActive && reviews.TryGetValue(row.Id, out var review) &&
         review.Group is ThreadGroup.Processing or ThreadGroup.Completed && !IsNewRun(review, row)
             ? review
             : null;
 
     private static ThreadGroup ActiveGroup(ThreadRow row) =>
-        row.KeepsRunning || row.Status == "running" ? ThreadGroup.Running : ThreadGroup.Hidden;
+        row.Status == "running" || row.Activity == SessionActivity.Compacting ? ThreadGroup.Running : ThreadGroup.Hidden;
 
     private static bool RememberNotification(Review review)
     {

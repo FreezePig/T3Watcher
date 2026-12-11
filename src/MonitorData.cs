@@ -44,7 +44,6 @@ internal sealed record ThreadRow(
     public bool IsActive => IsActiveStatus(Status);
     internal static bool IsActiveStatus(string? status) => status is "preparing" or "queued" or "starting" or "running" or "waiting";
     internal SessionActivity Activity { get; init; }
-    internal bool KeepsRunning => Activity is SessionActivity.Compacting or SessionActivity.Timing;
     public bool TimingCompleted => Activity == SessionActivity.TimingCompleted;
     public string ActivityLabel => Activity switch
     {
