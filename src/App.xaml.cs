@@ -29,9 +29,13 @@ public partial class App : Application
         }
 
         singleInstance = SingleInstance.StartOrActivate("T3Watcher", () =>
-            Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(ShowMainPanel)));
+            Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(ShowMainPanel)), out var running);
         if (singleInstance is null)
         {
+            string version = GitHubReleaseUpdate.CurrentVersion.ToString(3);
+            if (running != null && running.ToString() != version)
+                MessageBox.Show($"当前运行的是 T3Watcher v{running}。请保存草稿，从托盘菜单选择「完全退出」，再打开 v{version}。",
+                    "T3Watcher · 版本切换", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
             return;
         }
@@ -44,19 +48,18 @@ public partial class App : Application
         trayImageStream = iconResource.Stream;
         trayImage = new Drawing.Icon(trayImageStream, Forms.SystemInformation.SmallIconSize);
 
-        trayMenu = new TrayContextMenu(ShowMainPanel, ShowConnectionSettings, OnUpdateMenuClick, () =>
+        var window = new MainWindow();
+        trayMenu = new TrayContextMenu(window, ShowMainPanel, ShowConnectionSettings, OnUpdateMenuClick, () =>
         {
             exiting = true;
             Shutdown();
         });
 
-        var window = new MainWindow();
         MainWindow = window;
         window.Closing += HideMainPanel;
 
         trayIcon = new Forms.NotifyIcon
         {
-            Text = "T3Watcher",
             Icon = trayImage,
             ContextMenuStrip = trayMenu,
             Visible = true,
@@ -87,10 +90,10 @@ public partial class App : Application
 
         if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
         if (!window.IsVisible) window.Show();
-        window.Activate();
+        if (window.Topmost) window.Activate();
     }
 
-    private void ShowConnectionSettings()
+    internal void ShowConnectionSettings()
     {
         if (exiting || MainWindow is not MainWindow panel) return;
         if (connectionSettings is { } existing)

@@ -23,8 +23,9 @@ internal sealed class SingleInstance : IDisposable
     }
 
     // Acquire and release the mutex on the application dispatcher thread.
-    internal static SingleInstance? StartOrActivate(string applicationName, Action activate)
+    internal static SingleInstance? StartOrActivate(string applicationName, Action activate, out Version? running)
     {
+        running = null;
         using var identity = WindowsIdentity.GetCurrent();
         using var process = Process.GetCurrentProcess();
         var scope = $"{applicationName}.{identity.User!.Value}.{process.SessionId}";
@@ -32,10 +33,24 @@ internal sealed class SingleInstance : IDisposable
         if (TryAcquire(mutex)) return new SingleInstance(mutex, scope, activate);
 
         // When the previous instance exits while we connect, claim the lock and start normally.
-        if (!TryActivateAsync(scope).GetAwaiter().GetResult() && TryAcquire(mutex))
+        var primary = TryActivateAsync(scope).GetAwaiter().GetResult();
+        if (primary == null && TryAcquire(mutex))
             return new SingleInstance(mutex, scope, activate);
 
         mutex.Dispose();
+        if (primary is > 0)
+        {
+            try
+            {
+                using var active = Process.GetProcessById((int)primary.Value);
+                if (active.MainModule?.FileVersionInfo is { ProductName: "T3Watcher" } info)
+                    running = new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart);
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                // Version information is optional if the other process exits.
+            }
+        }
         return null;
     }
 
@@ -45,7 +60,7 @@ internal sealed class SingleInstance : IDisposable
         catch (AbandonedMutexException) { return true; }
     }
 
-    private static async Task<bool> TryActivateAsync(string pipeName)
+    private static async Task<uint?> TryActivateAsync(string pipeName)
     {
         using var timeout = new CancellationTokenSource(ActivationTimeout);
         try
@@ -58,11 +73,12 @@ internal sealed class SingleInstance : IDisposable
                 _ = AllowSetForegroundWindow(primaryProcess);
             await pipe.WriteAsync(new byte[] { Activate }, timeout.Token).ConfigureAwait(false);
             var reply = new byte[1];
-            return await pipe.ReadAsync(reply, timeout.Token).ConfigureAwait(false) == 1 && reply[0] == Activate;
+            return await pipe.ReadAsync(reply, timeout.Token).ConfigureAwait(false) == 1 && reply[0] == Activate
+                ? primaryProcess : null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
-            return false;
+            return null;
         }
     }
 

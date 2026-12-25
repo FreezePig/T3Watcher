@@ -10,24 +10,34 @@ namespace T3Watcher;
 
 internal sealed class TrayContextMenu : Forms.ContextMenuStrip
 {
-    private readonly Forms.ToolStripMenuItem openItem = new("打开主面板");
+    private readonly Forms.ToolStripMenuItem openItem = new("显示桌面组件");
+    private readonly Forms.ToolStripMenuItem hideItem = new("隐藏桌面组件");
+    private readonly Forms.ToolStripMenuItem pinItem = new("保持在其他窗口上方") { CheckOnClick = true };
     private readonly Forms.ToolStripMenuItem connectionItem = new("连接设置");
     private readonly Forms.ToolStripMenuItem updateItem = new("检查更新");
     private readonly Forms.ToolStripMenuItem exitItem = new("完全退出");
     private readonly TrayRenderer menuRenderer = new();
     private MenuPalette? currentPalette;
 
-    public TrayContextMenu(Action open, Action connectionSettings, Action checkUpdates, Action exit)
+    public TrayContextMenu(MainWindow panel, Action open, Action connectionSettings, Action checkUpdates, Action exit)
     {
         Renderer = menuRenderer;
+        ShowItemToolTips = false;
         DropShadowEnabled = true;
         ShowCheckMargin = false;
         ShowImageMargin = true;
         openItem.Click += (_, _) => open();
+        hideItem.Click += (_, _) => panel.Hide();
+        pinItem.CheckedChanged += (_, _) =>
+        {
+            if (panel.DataContext is MonitorViewModel model) model.IsPinned = pinItem.Checked;
+            pinItem.Text = pinItem.Checked ? "取消窗口置顶" : "保持在其他窗口上方";
+        };
         connectionItem.Click += (_, _) => connectionSettings();
         updateItem.Click += (_, _) => checkUpdates();
         exitItem.Click += (_, _) => exit();
-        Items.AddRange([openItem, connectionItem, updateItem, new Forms.ToolStripSeparator(), exitItem]);
+        Items.AddRange([openItem, hideItem, pinItem, new Forms.ToolStripSeparator(),
+            connectionItem, updateItem, new Forms.ToolStripSeparator(), exitItem]);
     }
 
     internal void ShowUpdateStatus(bool checking, string? version, bool canInstall)

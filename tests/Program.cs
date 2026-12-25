@@ -1,0 +1,338 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Data.Sqlite;
+using T3Watcher;
+
+internal static class Program
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "src", "T3Watcher.csproj")))
+            root = root.Parent ?? throw new InvalidOperationException("Run the tests inside the T3Watcher project.");
+        string run = Path.Combine(root.FullName, ".temp-delete", "desktop-v055", "tests", Guid.NewGuid().ToString("N"));
+        Console.WriteLine(run);
+        TestCalendar(Path.Combine(run, "calendar.sqlite3"));
+        if (!args.Contains("--desktop")) return 0;
+
+        var app = new Application();
+        var window = new MainWindow(run, monitor: false) { ShowActivated = false, Opacity = 0.01 };
+        window.Loaded += async (_, _) =>
+        {
+            try
+            {
+                await TestDesktop(window, run).WaitAsync(TimeSpan.FromSeconds(35));
+                Console.WriteLine("PASS WebView2, desktop clipping, editing, links, calendar and dock");
+                if (args.Contains("--live"))
+                {
+                    var model = (MonitorViewModel)window.DataContext;
+                    await model.StartAsync().WaitAsync(TimeSpan.FromSeconds(45));
+                    int total = model.VisibleThreads.Count;
+                    int identified = model.VisibleThreads.Count(t => t.SessionKey != null);
+                    Check(total > 0, "No live session data. " + model.FooterStatus);
+                    await Task.Delay(300);
+                    var script = "threads.filter(t=>t.status!==3).length";
+                    Check(await window.Surface.CoreWebView2.ExecuteScriptAsync(script) == total.ToString(), "catalog delivery");
+                    Check(identified == total, "missing environment identity");
+                    var linked = await window.Surface.CoreWebView2.ExecuteScriptAsync("""
+                        (()=>{
+                            const t=threads.find(row=>row.linkable);
+                            const item=data.tasks[0],slot=block(blockId);
+                            associate(t.id,slot.id);
+                            if(item.links.length||'links' in slot)return false;
+                            associate(t.id,item.id);
+                            const group=document.querySelectorAll('.linklist .thread');
+                            return group.length===1 && group[0].dataset.owner===item.id &&
+                                group[0].querySelectorAll('[data-act=unlink]').length===1;
+                        })()
+                        """);
+                    Check(linked == "true", "session links belong to the task only");
+                    await Task.Delay(350);
+                    var local = new TodoStore(Path.Combine(run, "todos.sqlite3")).LoadCalendar(new());
+                    Check(local.Tasks.Single().Links.Length == 1 && local.Blocks.Length == 2,
+                        "link persistence");
+                    Console.WriteLine($"PASS read-only T3 catalog, {identified}/{total} linkable");
+                }
+                app.Shutdown(0);
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine(error);
+                app.Shutdown(1);
+            }
+        };
+        return app.Run(window);
+    }
+
+    private static void Check(bool ok, string message)
+    {
+        if (!ok) throw new InvalidOperationException(message);
+    }
+
+    private static void TestCalendar(string file)
+    {
+        var legacy = new TodoStore(file);
+        var old = legacy.Create("原有待办");
+        var session = new TodoSessionReference(new("a", "thread"), "会话",
+            new(new("a", "project"), "项目"), "https://app.t3.codes/threads/a/thread");
+        legacy.Link(old.Id, old.Revision, session);
+        var directory = new SessionDirectory();
+        var store = new TodoStore(file);
+        var initial = store.LoadCalendar(directory);
+        var task = initial.Tasks.Single();
+        Check(task.Id == old.Id && task.Project == "项目" && directory.Resolve(task.Links.Single()) == session, "legacy identity");
+        var special = session with { Key = new("b", "thread"), Link = "https://app.t3.codes/threads/b/thread" };
+        var key = directory.Remember(special);
+        Check(key != task.Links[0], "same thread ID across environments");
+        Check(MonitorData.ThreadLinks(session.Link, "thread", "b").Desktop is null, "route validation");
+        const string child = "https://app.t3.codes/threads/a/agent%3Achild%3Arun";
+        var route = MonitorData.ThreadLinks(child, "agent:child:run", "a");
+        Check(route.Desktop?.AbsoluteUri == "t3code://threads/a/agent%3Achild%3Arun" &&
+            route.Link?.AbsoluteUri == child, "subagent route");
+        Check(MonitorData.ThreadLinks(child, "agent:other:run").Desktop is null &&
+            MonitorData.ThreadLinks(child.Replace("%3A", "%2F"), "agent/child/run").Desktop is null &&
+            MonitorData.ThreadLinks(child.Replace("%3A", "%253A"), "agent:child:run").Desktop is null, "reject mismatched routes");
+        var first = new CalendarBlock(Guid.NewGuid(), task.Id, new(2027, 1, 31), 600, 660, false, "第一段", true);
+        var second = first with { Id = Guid.NewGuid(), Date = first.Date.AddDays(1), Done = false };
+        var next = initial with
+        {
+            Tasks = [task with { Description = "## 记录\n- 进度", Color = 2 }],
+            Blocks = [first, second], View = 7,
+            Widgets = new(initial.Widgets) { ["todo"] = new(0, false, true, false, [10, 20, 300, 420]) }
+        };
+        store.SaveCalendar(next, directory);
+        // Simulate v0.5.3 data. The same session may already be attached to
+        // the task, to several blocks, or to a thread in another environment.
+        void SeedBlock(Guid id, string json)
+        {
+            using var db = new SqliteConnection($"Data Source={file};Pooling=False");
+            db.Open();
+            using var command = db.CreateCommand();
+            command.CommandText = "UPDATE calendar_blocks SET sessions=$json WHERE id=$id";
+            command.Parameters.AddWithValue("$id", id.ToString("D"));
+            command.Parameters.AddWithValue("$json", json);
+            Check(command.ExecuteNonQuery() == 1, "legacy block fixture");
+        }
+        SeedBlock(first.Id, JsonSerializer.Serialize(new[] { session with { Title = "旧会话名" }, special }));
+        SeedBlock(second.Id, "[null]");
+        var before = legacy.Load().Single().Revision;
+        try { new TodoStore(file).LoadCalendar(new()); throw new Exception("invalid block link was accepted"); }
+        catch (TodoStoreException) { }
+        Check(legacy.Load().Single().Sessions.Count == 1, "no partial import after a malformed block");
+        SeedBlock(second.Id, JsonSerializer.Serialize(new[] { special }));
+        var reopened = new TodoStore(file);
+        var offline = new SessionDirectory();
+        var state = reopened.LoadCalendar(offline);
+        Check(state.View == 7 && state.Widgets["todo"].Alpha == 0 && state.Widgets["todo"].Box![3] == 420, "layout");
+        Check(state.Tasks[0].Description == next.Tasks[0].Description && state.Tasks[0].Color == 2, "details");
+        Check(state.Tasks[0].Links.Length == 2 && state.Tasks[0].Links.Select(offline.Resolve).ToHashSet().SetEquals([session, special]) &&
+            legacy.Load().Single().Revision == before + 1 && state.Blocks.Length == 2 &&
+            state.Blocks[0].Date == first.Date && state.Blocks[0].Done && !state.Tasks[0].Done, "independent blocks");
+        var unbound = state with { Tasks = [state.Tasks[0] with { Links = [task.Links.Single()] }] };
+        reopened.SaveCalendar(unbound, offline);
+        Check(new TodoStore(file).LoadCalendar(new()).Tasks.Single().Links.Length == 1 &&
+            legacy.Load().Single().Revision == before + 2, "unlinked sessions must not return on reload");
+        reopened.SaveCalendar(state, offline);
+        reopened.SaveCalendar(state with { Blocks = [] }, offline);
+        Check(legacy.Load().Single().Sessions.Count == 2, "removing all slots preserves the parent links");
+        reopened.SaveCalendar(state, offline);
+        var bad = state with { View = 30, Tasks = [state.Tasks[0] with { Links = ["missing"] }] };
+        try { reopened.SaveCalendar(bad, offline); throw new Exception("invalid session was accepted"); }
+        catch (TodoStoreException) { }
+        Check(new TodoStore(file).LoadCalendar(new()).View == 7, "transaction rollback");
+        reopened.SaveCalendar(state with { Tasks = [], Blocks = [] }, offline);
+        Check(legacy.Load().Count == 0, "delete");
+        reopened.SaveCalendar(state, offline);
+        Check(legacy.Load().Single().CreatedAt == old.CreatedAt && reopened.LoadCalendar(offline).Blocks.Length == 2, "undo");
+        var current = legacy.Load().Single();
+        legacy.Rename(current.Id, current.Revision, "另一个实例");
+        try { reopened.SaveCalendar(state with { Blocks = [] }, offline); throw new Exception("lost update"); }
+        catch (TodoConflictException) { }
+        Check(legacy.Load().Single().Title == "另一个实例", "conflict");
+        Console.WriteLine("PASS task-only migration, deduplication, unlink, scheduling, rollback, undo and conflict");
+    }
+
+    private static async Task TestDesktop(MainWindow window, string folder)
+    {
+        for (int i = 0; i < 100 && window.Surface.CoreWebView2 is null; i++) await Task.Delay(100);
+        var web = window.Surface.CoreWebView2 ?? throw new Exception("WebView2 unavailable");
+        async Task<string> Js(string code) => await web.ExecuteScriptAsync(code);
+        for (int i = 0; i < 90; i++)
+        {
+            if (await Js("!!document.querySelector('#quick textarea')") == "true") break;
+            await Task.Delay(100);
+        }
+        Check(await Js("!!document.querySelector('#quick textarea')") == "true",
+            "Desktop did not initialize " + await Js("[location.href,document.body.innerText.slice(0,200),typeof PM,typeof post]"));
+        await Task.Delay(450);
+        var region = CreateRectRgn(0, 0, 0, 0);
+        try
+        {
+            Check(GetWindowRgn(new WindowInteropHelper(window).Handle, region) == 3 &&
+                !PtInRegion(region, 1, 1), "Windows did not clip the gaps between cards");
+        }
+        finally { DeleteObject(region); }
+        // WebView2 can report DOM readiness before WPF has received the first
+        // composed calendar frame. Wait for visible content before sampling edges.
+        var frame = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        var pixels = new byte[4 * frame.PixelWidth * frame.PixelHeight];
+        int alpha = 0;
+        for (int i = 0; i < 20 && alpha == 0; i++)
+        {
+            if (i > 0) await Task.Delay(100);
+            frame.Clear();
+            frame.Render(window.Surface);
+            frame.CopyPixels(pixels, frame.PixelWidth * 4, 0);
+            alpha = pixels[4 * ((frame.PixelHeight / 2) * frame.PixelWidth + frame.PixelWidth / 2) + 3];
+        }
+        Check(pixels[3] == 0 && alpha is > 0 and < 255, $"unexpected card transparency {pixels[3]}, {alpha}");
+        var dock = System.Text.Json.JsonSerializer.Deserialize<double[]>(await Js("""
+            (()=>{
+                const r=document.querySelector('.dock').getBoundingClientRect();
+                return [r.left/innerWidth,r.top/innerHeight,r.bottom/innerHeight];
+            })()
+            """))!;
+        int left = (int)Math.Round(dock[0] * frame.PixelWidth) + 1;
+        int top = (int)Math.Round(dock[1] * frame.PixelHeight) + 1;
+        int bottom = (int)Math.Round(dock[2] * frame.PixelHeight) - 2;
+        int DockAlpha(int y) => pixels[4 * (y * frame.PixelWidth + left) + 3];
+        Check(DockAlpha(top) == 0 && DockAlpha(bottom) == 0 && DockAlpha((top + bottom) / 2) > 0,
+            $"dock edge opacity {DockAlpha(top)}, {DockAlpha((top + bottom) / 2)}, {DockAlpha(bottom)}");
+        Check(await Js("""
+            (()=>{
+                const groups=[...document.querySelectorAll('#mon [data-act=fold]')];
+                return groups.map(el=>el.ariaExpanded).join()==='true,true,false' &&
+                    ['运行中','处理中','已完成'].every((label,i)=>groups[i].textContent.includes(label));
+            })()
+            """) == "true", "session groups and initial collapse");
+        Check(await Js("""
+            (()=>{
+                const fixture=[null,'完成','恢复'].map((review,status)=>({
+                    id:'fixture'+status,name:'示例',project:'测试',agentName:'T3',agent:3,status,review,linkable:true,unread:status===1
+                }));
+                const initial={sessions:threads,projects,sortMode,waitingCount};
+                try {
+                    setCatalog({...initial,sessions:fixture});
+                    function drop(source,selector){
+                        const el=document.querySelector(selector);
+                        el.scrollIntoView({block:'nearest'});
+                        const r=el.getBoundingClientRect();
+                        return dropInfo(r.left+r.width/2,r.top+r.height/2,{kind:'th',id:fixture[source].id});
+                    }
+                    const running='[data-group="0"] .section',work='[data-group="1"] .section',done='[data-group="2"] .section';
+                    const pending=document.querySelector('[data-group="1"] .thread');
+                    if(!pending.textContent.includes('待查看')||getComputedStyle(pending).boxShadow!=='none'||
+                       pending.querySelectorAll('button').length!==1)return false;
+                    return !document.querySelector('[title],#menu,[data-act=review]') &&
+                        drop(1,done)?.review==='完成' && drop(2,work)?.review==='恢复' &&
+                        !drop(0,work) && !drop(0,done) && !drop(1,running) && !drop(2,running) &&
+                        !drop(2,done) && !drop(1,work) && !drop(1,'.timeline') && !drop(1,'.taskList');
+                } finally {setCatalog(initial)}
+            })()
+            """) == "true", "only allow session changes between processing and completed");
+        var model = (MonitorViewModel)window.DataContext;
+        Check(!model.IsPinned, "must start at desktop level");
+        await DesktopInput.CheckDesktopOrder(window);
+        // Only the explicit tray override may raise the window for the input probes.
+        model.IsPinned = true;
+        await Task.Delay(100);
+        DesktopInput.CheckMouseTarget(window);
+        DesktopInput.CheckMouseTarget(window, center: true, expectWidget: true);
+        await Js("desk.classList.add('dragging')");
+        await Task.Delay(150);
+        DesktopInput.CheckMouseTarget(window);
+        await Js("desk.classList.remove('dragging')");
+        await Js("document.querySelector('[data-act=newTask]').click()");
+        await Task.Delay(150);
+        DesktopInput.CheckMouseTarget(window);
+        await Js("closeDialog();document.querySelector('[data-act=layout]').click()");
+        await Task.Delay(200);
+        Check(await Js("document.querySelectorAll('.widget:not([hidden])').length") == "0", "hide widgets");
+        DesktopInput.CheckMouseTarget(window, center: true);
+        window.Hide();
+        await Task.Delay(180);
+        DesktopInput.CheckMouseTarget(window, center: true);
+        window.Show();
+        await Task.Delay(250);
+        DesktopInput.CheckMouseTarget(window, center: true);
+        await Js("document.querySelector('[data-act=layout]').click()");
+        await Task.Delay(150);
+        Check(await Js("document.querySelectorAll('.widget:not([hidden])').length") == "3", "restore widgets");
+        await DesktopInput.CheckDisplays(window, folder);
+        DesktopInput.CheckMouseTarget(window);
+        DesktopInput.CheckMouseTarget(window, center: true, expectWidget: true);
+        model.IsPinned = false;
+        await Task.Delay(100);
+        await DesktopInput.CheckDesktopOrder(window);
+        Check(await Js("""
+            (()=>{
+                document.querySelector('[data-act=settings]').click();
+                const panel=id=>document.querySelector('[data-panel="'+id+'"]');
+                if(document.querySelectorAll('.panelPrefs').length!==3 ||
+                   document.querySelector('.panelPrefs button,[title],[data-act=menu],[data-act=help]'))return false;
+                const set=(id,type,value)=>{
+                    const field=panel(id).querySelector('[type='+type+']');
+                    field.value=value;
+                    for(const event of ['input','change'])field.dispatchEvent(new Event(event,{bubbles:true}));
+                };
+                set('todo','number','0');
+                set('cal','range','42');
+                panel('mon').querySelector('[name=pin]').click();
+                panel('todo').querySelector('[name=locked]').click();
+                panel('cal').querySelector('[name=hidden]').click();
+                const ok=panel('todo').querySelector('[type=range]').value==='0' &&
+                    panel('cal').querySelector('[type=number]').value==='42' &&
+                    cal.hidden && todo.classList.contains('clear') && !todo.querySelector('.handle') &&
+                    +mon.style.zIndex>+cal.style.zIndex;
+                closeDialog();
+                return ok;
+            })()
+            """) == "true", "unified panel settings");
+        await Task.Delay(300);
+        var prefs = new TodoStore(Path.Combine(folder, "todos.sqlite3")).LoadCalendar(new()).Widgets;
+        Check(prefs["todo"] is { Alpha: 0, Locked: true } && prefs["cal"] is { Alpha: 42, Hidden: true } &&
+            prefs["mon"] is { Alpha: 75, Pin: true }, "independent panel settings persisted");
+        await Js("document.querySelector('[data-act=layout]').click()");
+        Console.WriteLine("PASS session drag targets, tooltip removal and independent settings");
+        var result = await Js("""
+            (()=>{
+              const input=document.querySelector('#quick textarea');
+              input.value='待办验证\n## 记录\n- [链接](https://example.org/)';
+              input.dispatchEvent(new Event('input',{bubbles:true}));
+              input.form.requestSubmit();
+              document.querySelector('[data-act=editTask]').click();
+              if(!document.querySelector('.ProseMirror h2')||!document.querySelector('.ProseMirror a'))return 'markdown';
+              if(document.querySelector('[title]'))return 'unexpected tooltip';
+              document.querySelector('#taskForm').requestSubmit();
+              document.querySelector('.taskname').click();
+              if(document.querySelectorAll('#mon [data-act=pick]').length!==1)return 'duplicate binding action';
+              for(let i=0;i<2;i++){
+                document.querySelector('[data-act=schedule]').click();
+                document.querySelector('#blockForm').requestSubmit();
+              }
+              if(document.querySelectorAll('#mon [data-act=pick]').length!==1||
+                  /TODO\s*公共|时段专属/.test(document.querySelector('#mon').innerText))return 'block binding action';
+              return document.querySelectorAll('.event').length;
+            })()
+            """);
+        Check(result == "2", "UI schedule returned " + result + " " + await Js("document.body.innerText.slice(-300)"));
+        await Task.Delay(400);
+        var saved = new TodoStore(Path.Combine(folder, "todos.sqlite3")).LoadCalendar(new());
+        Check(saved.Blocks.Length == 2 && saved.Tasks[0].Description.Contains("https://example.org/"), "native persistence");
+        Check(await Js("!!document.querySelector('.avatarStage canvas')") == "true", "dock animation");
+        await Js("window.initialFrame=document.querySelector('.avatarStage canvas').toDataURL()");
+        await Task.Delay(420);
+        Check(await Js("initialFrame!==document.querySelector('.avatarStage canvas').toDataURL()") == "true", "still dock frame");
+    }
+
+    [DllImport("gdi32.dll")] private static extern nint CreateRectRgn(int left, int top, int right, int bottom);
+    [DllImport("gdi32.dll")] private static extern bool PtInRegion(nint region, int x, int y);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(nint handle);
+    [DllImport("user32.dll")] private static extern int GetWindowRgn(nint window, nint region);
+}

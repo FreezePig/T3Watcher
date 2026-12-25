@@ -12,6 +12,11 @@ using System.Xml.Linq;
 
 namespace T3Watcher;
 
+internal readonly record struct SessionAgent(string Name, string Key)
+{
+    public static SessionAgent Unknown { get; } = new("未知 Agent", "unknown");
+}
+
 internal sealed record ThreadRow(
     string Id,
     string Status,
@@ -32,15 +37,7 @@ internal sealed record ThreadRow(
         : UpdatedAt.ToLocalTime().ToString("MM-dd HH:mm", CultureInfo.CurrentCulture);
 
     public bool CanOpen => DesktopUri is not null;
-    internal SessionTagKey? TagKey { get; init; }
-    public bool CanTag => TagKey is not null;
-    public string? TagNames { get; init; }
-    public string? TagName1 { get; init; }
-    public string? TagName2 { get; init; }
-    public string? TagName3 { get; init; }
-    public string? TagColor1 { get; init; }
-    public string? TagColor2 { get; init; }
-    public string? TagColor3 { get; init; }
+    internal TodoSessionKey? SessionKey { get; init; }
     public bool IsActive => IsActiveStatus(Status);
     internal static bool IsActiveStatus(string? status) => status is "preparing" or "queued" or "starting" or "running" or "waiting";
     internal SessionActivity Activity { get; init; }
@@ -54,8 +51,6 @@ internal sealed record ThreadRow(
     };
     public string ProjectId { get; init; } = "";
     public string AgentKey { get; init; } = "unknown";
-    public string? ProviderInstanceId { get; init; }
-    internal IReadOnlyDictionary<string, SessionAgent>? KnownAgents { get; init; }
     public DateTimeOffset? CreatedAt { get; init; }
     public ThreadGroup Group { get; init; }
     public bool IsUnread { get; init; }
@@ -100,7 +95,8 @@ internal sealed class MonitorData(McpConnection connection)
     private static readonly string[] Statuses =
         ["preparing", "queued", "starting", "running", "waiting", "completed", "failed", "interrupted", "cancelled", "rolled_back"];
     private static readonly Regex MarkdownLink = new(@"\A\[[^[\]\r\n]*\]\(([^()\r\n]+)\)\z", RegexOptions.CultureInvariant);
-    private static readonly Regex ThreadRoute = new(@"\A[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,128}\z", RegexOptions.CultureInvariant);
+    private static readonly Regex ThreadRoute = new(@"\A[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)*\z",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private static readonly (string Name, Brush Foreground, Brush Background)[] IconColors =
         new (string Name, string Foreground, string Background)[]
         {
@@ -170,15 +166,18 @@ internal sealed class MonitorData(McpConnection connection)
             var agent = providerId is not null && metadata.Agents.TryGetValue(providerId, out var knownAgent)
                 ? knownAgent : SessionAgent.Unknown;
             var (desktop, link) = ThreadLinks(ReadText(thread, "link"), id);
+            // The validated route is authoritative. Older hosts may supply the
+            // environment only on the thread or its parent project.
+            var environment = desktop?.Segments[1].TrimEnd('/') ?? ReadText(thread, "environmentId")
+                ?? metadata.ProjectDirectory.FirstOrDefault(p => p.Id == projectId)?.EnvironmentId;
             var runKey = ReadText(thread, "latestRunId");
             var created = Property(thread, "createdAt");
             rowsById[id] = new ThreadRow(id, status, runKey, badge.Name, ReadText(thread, "title") ?? "未命名会话",
                 agent.Name, updatedAt, badge.Text, badge.Image, badge.Foreground, badge.Background, desktop, link)
             {
                 ProjectId = projectId,
+                SessionKey = string.IsNullOrWhiteSpace(environment) ? null : new TodoSessionKey(environment, id),
                 AgentKey = agent.Key,
-                ProviderInstanceId = providerId,
-                KnownAgents = metadata.Agents,
                 Activity = phase,
                 CreatedAt = created.ValueKind == JsonValueKind.String && created.TryGetDateTimeOffset(out var time) ? time : null,
             };
@@ -276,14 +275,18 @@ internal sealed class MonitorData(McpConnection connection)
             : link.StartsWith(InternalPrefix, StringComparison.Ordinal) ? link[InternalPrefix.Length..]
             : "";
 
-        if (!ThreadRoute.IsMatch(route)) return (null, null);
+        // Subagent IDs contain colons. Accept their escaped form only, never
+        // decode a path separator, query, fragment or extra encoding layer.
+        route = route.Replace("%3A", ":", StringComparison.OrdinalIgnoreCase);
+        if (id.Length > 512 || !ThreadRoute.IsMatch(route)) return (null, null);
 
         int separator = route.IndexOf('/');
         if (!route.AsSpan(separator + 1).SequenceEqual(id.AsSpan()) ||
             (environmentId is not null && !route.AsSpan(0, separator).SequenceEqual(environmentId.AsSpan())))
             return (null, null);
 
-        return (new Uri(DesktopPrefix + route), new Uri(HostedPrefix + route));
+        string canonical = route[..(separator + 1)] + Uri.EscapeDataString(id);
+        return (new Uri(DesktopPrefix + canonical), new Uri(HostedPrefix + canonical));
     }
 
     private static ProjectBadge ReadProjectBadge(JsonElement project, string fallbackName)

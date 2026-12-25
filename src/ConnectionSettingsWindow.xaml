@@ -16,7 +16,7 @@
                        Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" Padding="0,0,0,7" />
                 <TextBox x:Name="EndpointBox" Text="{Binding Endpoint, UpdateSourceTrigger=PropertyChanged}"
                          Style="{DynamicResource EndpointField}" IsEnabled="{Binding CanEditEndpoint}"
-                         ToolTip="在 T3 Code 的连接设置中复制本机 MCP URL" />
+                         AutomationProperties.HelpText="在 T3 Code 的连接设置中复制本机 MCP URL" />
                 <TextBlock x:Name="ConnectionStatusText" Text="{Binding ConnectionStatus}" TextWrapping="Wrap"
                            Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,9,0,0"
                            AutomationProperties.LiveSetting="Polite" />

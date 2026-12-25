@@ -8,7 +8,7 @@ internal class TodoStoreException(string message, Exception? inner = null) : IOE
 
 internal sealed class TodoConflictException() : TodoStoreException("此待办已被另一实例更改。请重新读取待办后重试。");
 
-internal sealed class TodoStore
+internal sealed partial class TodoStore
 {
     private const int SchemaVersion = 1;
     private const int ApplicationId = 0x54335444;

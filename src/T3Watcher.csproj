@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -9,14 +9,21 @@
     <AssemblyName>T3Watcher</AssemblyName>
     <RootNamespace>T3Watcher</RootNamespace>
     <Product>T3Watcher</Product>
-    <Version>0.4.2</Version>
+    <Version>0.5.5</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WPF owns startup. WinForms is only used for the tray, after DPI awareness is set. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <ApplicationIcon>Assets/T3Watcher.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <EmbeddedResource Include="Desktop/*" LogicalName="Desktop/%(Filename)%(Extension)" />
     <Using Remove="System.Drawing" />
     <Using Remove="System.Windows.Forms" />
+    <InternalsVisibleTo Include="T3Watcher.Tests" />
     <Resource Include="Assets/T3Watcher.ico" />
+    <EmbeddedResource Include="Assets/T3Watcher.png" LogicalName="Desktop/icon.png" />
     <EmbeddedResource Include="Icons/lucide-0.564.0.zip" LogicalName="T3Watcher.Icons.Lucide.zip" />
     <None Update="Icons/LUCIDE-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Licenses/*.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -24,4 +31,10 @@
   <ItemGroup Condition="'$(PublishSingleFile)' == 'true' And '$(SelfContained)' == 'true' And '$(IncludeNativeLibrariesForSelfExtract)' == 'true'">
     <AssemblyMetadata Include="T3WatcherPortable" Value="true" />
   </ItemGroup>
+  <Target Name="ExcludeWebViewSdkDocs" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+          Condition="'%(Extension)' == '.xml' And $([System.String]::Copy('%(Filename)').StartsWith('Microsoft.Web.WebView2.'))" />
+    </ItemGroup>
+  </Target>
 </Project>
