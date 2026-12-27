@@ -310,19 +310,18 @@ function tasksByThread(){
  return map;
 }
 function row(t,mode='all',owner='',bound=[]){
- const pick=mode==='pick',status=t.status;
- const dragAttr=!pick&&(t.linkable||t.review)?'data-th="'+esc(t.id)+'"':'';
+ const status=t.status;
+ const dragAttr=t.linkable||t.review?'data-th="'+esc(t.id)+'"':'';
  const indicator=['<span class="spin">'+ic('loader-circle',13)+'</span>',ic('circle-dot',12),ic('circle-check',13)][status];
  const badges=[t.unread?'待查看':'',status===3?'离线':'',t.outcome,t.activity].filter(Boolean)
   .map(text=>`<span class="sessionFlag ${text==='失败'?'failed':''}">${esc(text)}</span>`).join('');
  const todoNames=bound.map(item=>`<span class="boundTodo" style="--c:${colors[item.color]}">${ic('list-todo',13)}<span>${esc(item.name)}</span></span>`).join('');
  let action='';
- if(pick)action='<span class="bindText">绑定</span>';
- else if(mode==='linked')action=`<button class="bindText" data-act="unlink" ${tag(t.id)} data-owner="${owner}" aria-label="解绑会话 ${esc(t.name)}">解绑</button>`;
+ if(mode==='linked')action=`<button class="bindText" data-act="unlink" ${tag(t.id)} data-owner="${owner}" aria-label="解绑会话 ${esc(t.name)}">解绑</button>`;
  else if(t.linkable||bound.length)action=btn('pickTodo','link-2','绑定或解绑待办 · '+t.name,tag(t.id),16,bound.length?'active':'');
- return `<div class="thread" role="button" tabindex="0" ${dragAttr} data-act="${pick?'addLink':'open'}" ${tag(t.id)} data-owner="${owner}">
+ return `<div class="thread" role="button" tabindex="0" ${dragAttr} data-act="open" ${tag(t.id)} data-owner="${owner}">
  ${agentIcon(t)}<div class="f1"><div class="tt clip">${esc(t.name)}</div>
- <div class="td">${!pick&&indicator?`<span class="reading ${['run','pending',''][status]}" aria-label="${labels[status]}">${indicator}</span>`:''}<span class="clip">${esc(t.project)} · ${esc(t.agentName)}${t.elapsed?' · '+esc(t.elapsed):''}</span></div>
+ <div class="td">${indicator?`<span class="reading ${['run','pending',''][status]}" aria-label="${labels[status]}">${indicator}</span>`:''}<span class="clip">${esc(t.project)} · ${esc(t.agentName)}${t.elapsed?' · '+esc(t.elapsed):''}</span></div>
  ${badges?`<div class="sessionFlags">${badges}</div>`:''}${todoNames}</div>${action}</div>`;
 }
 function groups(){
@@ -739,13 +738,24 @@ function unbind(tid,id){
  if(!target?.links.includes(tid))return;
  change(()=>{target.links=target.links.filter(link=>link!==tid)},'已解绑待办');
 }
-function bindingDialog(title,subject,placeholder,rows){
+function bindingDialog(title,subject,placeholder,rows,byProject=false){
  openDialog(title,`<div class="linkScope">${esc(subject)}</div>
- <label class="field"><input id="linkSearch" data-first type="text" placeholder="${placeholder}" aria-label="${placeholder}"></label><div class="picker scroll"></div>`);
+ <label class="field"><input id="linkSearch" data-first type="text" placeholder="${placeholder}" aria-label="${placeholder}"></label>
+ <div class="picker scroll ${byProject?'sessionPicker':''}"></div>
+ ${byProject?'<div class="footer"><span class="mini muted f1" id="linkedCount" role="status"></span><button class="normal" data-act="close">完成</button></div>':''}`);
  const search=$('#linkSearch'),list=$('.picker');
- function fill(){
-  const y=list.scrollTop;
-  list.innerHTML=rows(search.value.trim().toLowerCase());
+ function fill(event){
+  const y=event?0:list.scrollTop,focus=document.activeElement;
+  const key=focus.closest('.projectGroup')?.dataset.project;
+  const index=$$('.projectGroup[open] button',list).indexOf(focus);
+  list.innerHTML=rows(search.value.trim().toLowerCase(),list);
+  if(key){
+   const group=$$('.projectGroup',list).find(g=>g.dataset.project===key);
+   const choices=$$('.projectGroup[open] button',list);
+   const target=index<0?group?.querySelector('summary'):
+    choices.find(b=>b.dataset.val===focus.dataset.val)||choices[Math.min(index,choices.length-1)];
+   (target||search).focus({preventScroll:true});
+  }
   list.scrollTop=y;
   placeDialog();
  }
@@ -754,11 +764,47 @@ function bindingDialog(title,subject,placeholder,rows){
 function picker(id){
  const item=task(id);
  if(!item)return;
- bindingDialog('绑定会话',item.name,'搜索会话或项目',q=>{
-  const bindings=tasksByThread();
-  return threads.filter(t=>t.linkable&&!item.links.includes(t.id)&&(t.name+t.project).toLowerCase().includes(q))
-   .map(t=>row(t,'pick',id,bindings.get(t.id))).join('')||'<div class="empty">没有可绑定的会话</div>';
- });
+ const expanded=new Map(),filtered=new Map();
+ let previousQuery='';
+ bindingDialog('绑定会话',item.name,'搜索项目或会话',(q,list)=>{
+  const previous=previousQuery?filtered:expanded;
+  for(const group of $$('.projectGroup',list))previous.set(group.dataset.project,group.open);
+  if(q!==previousQuery)filtered.clear();
+  previousQuery=q;
+  $('#linkedCount').textContent='已绑定 '+item.links.length+' 条 · 仅显示未收尾会话';
+  const groups=new Map(),nameCounts=new Map(),prefixes=new Set(),ambiguous=new Set(),linked=new Set(item.links);
+  for(const t of threads){
+   if(!t.linkable||linked.has(t.id))continue;
+   const key=JSON.stringify([t.environmentId,t.projectId||t.project]);
+   if(!groups.has(key)){
+    nameCounts.set(t.project,(nameCounts.get(t.project)||0)+1);
+    const short=(t.environmentId||'').slice(0,8)+' / '+(t.projectId||'').slice(0,8);
+    const prefix=JSON.stringify([t.project,short]);
+    if(prefixes.has(prefix))ambiguous.add(prefix);
+    prefixes.add(prefix);
+    groups.set(key,{name:t.project,short,prefix,rows:[]});
+   }
+   groups.get(key).rows.push(t);
+  }
+  if(!groups.size)return '<div class="empty">暂无可绑定的未收尾会话</div>';
+  const sorted=[...groups].sort(([,a],[,b])=>Number(b.name===item.project)-Number(a.name===item.project)||
+   a.name.localeCompare(b.name,'zh-CN'));
+  return sorted.map(([key,{name,short,prefix,rows}])=>{
+   const matches=name.toLowerCase().includes(q)?rows:rows.filter(t=>t.name.toLowerCase().includes(q));
+   if(!matches.length)return '';
+   const open=q?(filtered.get(key)??true):(expanded.get(key)??(groups.size===1||name===item.project));
+   const {environmentId='',projectId=''}=rows[0];
+   const identity=ambiguous.has(prefix)?environmentId+' / '+projectId:short;
+   const suffix=nameCounts.get(name)>1?' · '+identity:'';
+   const choices=matches.map(t=>`<button class="sessionChoice" data-act="addLink" ${tag(t.id)} data-owner="${id}">
+    <span class="f1"><span class="choiceTitle">${esc(t.name)}</span>
+     <span class="mini muted">${esc(labels[t.status])} · ${esc(t.agentName)}${t.elapsed?' · '+esc(t.elapsed):''}</span></span>
+    <span class="bindText">${ic('plus',15)}绑定</span></button>`).join('');
+   return `<details class="projectGroup" data-project="${esc(key)}" ${open?'open':''}>
+    <summary>${ic('chevron-right',15)}<span class="f1">${esc(name+suffix)}</span><span class="mini">${matches.length}</span></summary>
+    ${choices}</details>`;
+  }).join('')||'<div class="empty">没有匹配的项目或会话</div>';
+ },true);
 }
 function pickTodo(tid){
  const thread=threadById.get(tid);
@@ -889,7 +935,17 @@ function clickAction(el){
   case 'pick':picker(v);break;
   case 'pickTodo':pickTodo(v);break;
   case 'unlink':if(!shade.hidden)closeDialog();unbind(v,owner);break;
-  case 'addLink':closeDialog();associate(v,owner);break;
+  case 'addLink':
+   // The candidate can settle between pointerdown and click.
+   flushCatalog();
+   if(!threadById.get(v)?.linkable)break;
+   if(el.matches('.sessionChoice')){
+    associate(v,owner);lastFocus=$('#mon [data-act=pick]');$('#linkSearch').oninput();
+    // Only a deliberate bind should scroll to the next choice. A background
+    // refresh can restore focus to a row the user has already scrolled past.
+    if(document.activeElement.matches('.sessionChoice'))document.activeElement.scrollIntoView({block:'nearest'});
+   }else{closeDialog();associate(v,owner)}
+   break;
  }
 }
 function quickAdd(){
@@ -945,7 +1001,7 @@ document.addEventListener('keydown',e=>{
   return;
  }
  if(!shade.hidden&&e.key==='Tab'){
-  const items=$$('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],[tabindex="0"]',dialog).filter(x=>x.getClientRects().length);
+  const items=$$('summary,button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],[tabindex="0"]',dialog).filter(x=>x.getClientRects().length);
   if(e.shiftKey&&document.activeElement===items[0]){items.at(-1).focus();e.preventDefault()}
   else if(!e.shiftKey&&document.activeElement===items.at(-1)){items[0].focus();e.preventDefault()}
  }

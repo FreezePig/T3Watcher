@@ -50,6 +50,7 @@ internal sealed record ThreadRow(
         _ => "",
     };
     public string ProjectId { get; init; } = "";
+    internal bool CanBind { get; init; }
     public string AgentKey { get; init; } = "unknown";
     public DateTimeOffset? CreatedAt { get; init; }
     public ThreadGroup Group { get; init; }
@@ -137,16 +138,18 @@ internal sealed class MonitorData(McpConnection connection)
         var activity = await activities.ReadAsync(threads, refreshMetadata, ct).ConfigureAwait(false);
         var rowsById = new Dictionary<string, ThreadRow>(StringComparer.Ordinal);
 
-        foreach (var thread in threads.Concat(activity.ExtraThreads))
+        // Scheduled activity can keep a cached detail visible after it leaves the
+        // unsettled list. Only the current list can authorize a new binding.
+        foreach (var (thread, listed) in threads.Select(t => (t, true))
+                     .Concat(activity.ExtraThreads.Select(t => (t, false))))
         {
             ct.ThrowIfCancellationRequested();
             var id = ReadText(thread, "threadId");
             var status = ReadText(thread, "status");
             if (id is null || status is null) continue;
             var phase = activity.Labels.GetValueOrDefault(id);
-            if (phase == SessionActivity.None &&
-                (!Statuses.Contains(status) || Property(thread, "settled").ValueKind != JsonValueKind.False))
-                continue;
+            var available = IsUnsettledCandidate(thread, listed);
+            if (phase == SessionActivity.None && (!Statuses.Contains(status) || !available)) continue;
 
             var updated = Property(thread, "updatedAt");
             var updatedAt = updated.ValueKind == JsonValueKind.String && updated.TryGetDateTimeOffset(out var timestamp)
@@ -176,6 +179,7 @@ internal sealed class MonitorData(McpConnection connection)
                 agent.Name, updatedAt, badge.Text, badge.Image, badge.Foreground, badge.Background, desktop, link)
             {
                 ProjectId = projectId,
+                CanBind = available && !string.IsNullOrWhiteSpace(environment),
                 SessionKey = string.IsNullOrWhiteSpace(environment) ? null : new TodoSessionKey(environment, id),
                 AgentKey = agent.Key,
                 Activity = phase,
@@ -184,6 +188,19 @@ internal sealed class MonitorData(McpConnection connection)
         }
 
         return new MonitorSnapshot(rowsById.Values.ToArray(), metadata.ProjectDirectory);
+    }
+
+    internal static bool IsUnsettledCandidate(JsonElement thread, bool listed)
+    {
+        if (!listed) return false;
+        // Some T3 versions omit false flags but still return a null settledAt.
+        var time = Property(thread, "settledAt").ValueKind;
+        return Property(thread, "settled").ValueKind switch
+        {
+            JsonValueKind.False => time is JsonValueKind.Null or JsonValueKind.Undefined,
+            JsonValueKind.Undefined or JsonValueKind.Null => time == JsonValueKind.Null,
+            _ => false,
+        };
     }
 
     private async Task<Metadata> GetMetadataAsync(bool refresh, CancellationToken ct)
