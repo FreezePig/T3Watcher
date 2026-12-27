@@ -181,7 +181,7 @@ html,body{overflow:hidden;background:transparent} #desktop{position:relative;hei
 #watcher .mc .chip{font-size:11px;padding:1px 3px;height:19px;margin-bottom:2px}
 #watcher .week .event{padding-left:5px;padding-right:4px;gap:2px}
 #watcher .week .dayHead{gap:3px}
-#watcher .week .eventTitle{font-size:12px;white-space:normal;overflow-wrap:break-word;line-height:16px;max-height:32px;flex-shrink:0}
+#watcher .week .event .eventTitle{font-size:12px;white-space:normal;overflow-wrap:break-word;line-height:16px;max-height:32px;flex-shrink:0}
 #watcher .week .event.small .eventTitle{white-space:normal}
 #watcher .week .event.small{gap:0}
 #watcher .slotStatus{display:flex;align-items:center;gap:6px;margin-top:13px;font-size:13px;cursor:pointer}

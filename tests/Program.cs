@@ -322,6 +322,38 @@ internal static class Program
             })()
             """);
         Check(result == "2", "UI schedule returned " + result + " " + await Js("document.body.innerText.slice(-300)"));
+        var chipLayout = await Js("""
+            (()=>{
+                const original=data, style=cal.style.cssText;
+                const label='WeeklyReview 项目排期与结果分析';
+                try {
+                    data={...original,tasks:[],blocks:[]};
+                    const item=fresh(label);
+                    makeSlot(item,data.anchor,540,true);
+                    makeSlot(item,data.anchor,600);
+                    cal.style.height='680px';
+                    for(const view of [7,3,30]){
+                        data.view=view;
+                        cal.style.width='480px';
+                        renderCal();
+                        const chip=cal.querySelector('.chip'), title=chip.querySelector('.eventTitle');
+                        const css=getComputedStyle(title);
+                        if(!chip.querySelector('.dot').offsetWidth || !title.clientWidth ||
+                           title.scrollWidth<=title.clientWidth ||
+                           chip.scrollWidth>chip.clientWidth || css.whiteSpace!=='nowrap' ||
+                           css.textOverflow!=='ellipsis' || css.overflowX!=='hidden')
+                            return 'overflow in view '+view+': '+chip.scrollWidth+'/'+chip.clientWidth;
+                        if(view===7 && getComputedStyle(cal.querySelector('.event .eventTitle')).whiteSpace!=='normal')
+                            return 'timed event no longer wraps';
+                        cal.style.width='1800px';
+                        if(title.scrollWidth>title.clientWidth || title.textContent!==label ||
+                           !chip.ariaLabel.includes(label))return 'lost title in view '+view;
+                    }
+                    return 'ok';
+                } finally {data=original;cal.style.cssText=style;renderCal()}
+            })()
+            """);
+        Check(chipLayout == "\"ok\"", "calendar chip layout " + chipLayout);
         await Task.Delay(400);
         var saved = new TodoStore(Path.Combine(folder, "todos.sqlite3")).LoadCalendar(new());
         Check(saved.Blocks.Length == 2 && saved.Tasks[0].Description.Contains("https://example.org/"), "native persistence");
