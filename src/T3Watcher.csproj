@@ -9,7 +9,7 @@
     <AssemblyName>T3Watcher</AssemblyName>
     <RootNamespace>T3Watcher</RootNamespace>
     <Product>T3Watcher</Product>
-    <Version>0.5.5</Version>
+    <Version>0.5.6</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- WPF owns startup. WinForms is only used for the tray, after DPI awareness is set. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>

@@ -35,7 +35,7 @@ T3Watcher 把待办清单、日历和 T3 Code 会话放在 Windows 桌面上。�
 ```powershell
 dotnet build src/T3Watcher.csproj -c Release -r win-x64
 dotnet run --project tests/T3Watcher.Tests.csproj -c Release -r win-x64 -- --desktop
-dotnet publish src/T3Watcher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:EnableCompressionInSingleFile=true -o dist/T3Watcher-v0.5.5-win-x64
+dotnet publish src/T3Watcher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:EnableCompressionInSingleFile=true -o dist/T3Watcher-v0.5.6-win-x64
 ```
 
-测试使用 `.temp-delete/desktop-v055/tests` 下的隔离数据库和浏览器目录。可在 `--desktop` 后加 `--live`，用现有只读授权检查本机 T3 会话及待办绑定。这项测试会在隔离数据库中保存一条真实会话的关联信息。
+测试使用 `.temp-delete/desktop-v056/tests` 下的隔离数据库和浏览器目录。可在 `--desktop` 后加 `--live`，用现有只读授权检查本机 T3 会话及待办绑定。这项测试会在隔离数据库中保存一条真实会话的关联信息。
