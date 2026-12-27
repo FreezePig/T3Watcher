@@ -339,10 +339,11 @@ internal sealed partial class MonitorViewModel : INotifyPropertyChanged, IDispos
         if (CurrentRow(row) is { } current) OpenSession(current);
     }
 
-    public void OpenSession(ThreadRow row)
+    public bool OpenSession(ThreadRow row)
     {
-        if (row.DesktopUri is not { } desktop || !TryOpenSessionRoute(desktop, row.Link)) return;
+        if (row.DesktopUri is not { } desktop || !TryOpenSessionRoute(desktop, row.Link)) return false;
         if (CurrentRow(row) is { } current && reviewState.MarkViewed(current)) UpdateLists();
+        return true;
     }
 
     private bool TryOpenSessionRoute(Uri desktop, Uri? link)

@@ -29,6 +29,9 @@ public partial class MainWindow : Window
 
     internal MainWindow(string folder, bool monitor)
     {
+        // ShellExecute inherits our process environment. When launched from an Electron
+        // tool, this flag makes the t3code: handler run as Node and discard the link.
+        Environment.SetEnvironmentVariable("ELECTRON_RUN_AS_NODE", null, EnvironmentVariableTarget.Process);
         InitializeComponent();
         store = new TodoStore(Path.Combine(folder, "todos.sqlite3"));
         profile = Path.Combine(folder, "WebView2");
@@ -166,8 +169,9 @@ public partial class MainWindow : Window
                     SetRegions(msg);
                     break;
                 case "open":
-                    if (row?.CanOpen == true) model.OpenSession(row);
-                    else if (!model.OpenTodoSession(directory.Resolve(id))) Notice("无法打开会话，请检查 T3 Code 连接");
+                    var opened = row?.CanOpen == true ? model.OpenSession(row)
+                        : directory.TryResolve(id, out var saved) && model.OpenTodoSession(saved);
+                    if (!opened) Notice("无法打开会话，请检查 T3 Code 连接和会话链接");
                     break;
                 case "review" when row?.HasReviewAction == true &&
                     msg.GetProperty("action").GetString() == row.ReviewActionLabel:
@@ -209,12 +213,13 @@ public partial class MainWindow : Window
             live[id] = row;
             sessions.Add(new
             {
-                id, name = row.Title, row.Project, agentName = row.Agent,
+                id, name = row.Title, row.Project, row.ProjectId, environmentId = row.SessionKey?.EnvironmentId,
+                agentName = row.Agent,
                 agent = row.AgentKey.ToLowerInvariant() switch { "codex" => 0, "claude" or "claude-code" => 1, "gemini" => 2, _ => 3 },
                 status = row.Group switch { ThreadGroup.Running => 0, ThreadGroup.Processing => 1, _ => 2 },
                 row.StatusLabel,
                 elapsed = row.UpdatedLabel, unread = row.IsUnread,
-                review = row.ReviewActionLabel, linkable = row.SessionKey != null, row.CanOpen,
+                review = row.ReviewActionLabel, linkable = row.CanBind,
                 outcome = row.Status switch { "failed" => "失败", "cancelled" => "已取消", _ => "" },
                 activity = row.ActivityLabel,
             });
@@ -225,8 +230,7 @@ public partial class MainWindow : Window
             sessions.Add(new
             {
                 id, name = saved.Title, project = saved.Project?.Name ?? "本地关联", agentName = "T3", agent = 3,
-                status = 3, statusLabel = "不在当前会话列表中", elapsed = "", linkable = false,
-                canOpen = saved.Link != null
+                status = 3, statusLabel = "不在当前会话列表中", elapsed = "", linkable = false
             });
         }
         var json = JsonSerializer.Serialize(new

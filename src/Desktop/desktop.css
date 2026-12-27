@@ -415,7 +415,16 @@ html,body{overflow:hidden;background:transparent} #desktop{position:relative;hei
 #watcher .msg{white-space:normal;color:#ffb1b9;font-size:12px;margin-top:10px}
 #watcher .linkScope{background:#0d1c3077;border:1px solid var(--edge);border-radius:11px;padding:11px 13px;margin:12px 0;overflow-wrap:anywhere}
 #watcher .picker{max-height:300px;margin:10px -5px 0}
-#watcher .picker .thread{cursor:pointer}
+#watcher .dialog:has(.sessionPicker){width:min(480px,calc(100% - 20px))}
+#watcher .sessionPicker{height:clamp(150px,calc(var(--room) - 290px),390px);max-height:none;padding:3px 5px}
+#watcher .projectGroup+.projectGroup{margin-top:5px}
+#watcher .projectGroup summary{display:flex;align-items:center;gap:8px;padding:10px;border-radius:9px;cursor:pointer;background:#8ed1ff10;color:var(--sky);font-weight:600;overflow-wrap:anywhere}
+#watcher .projectGroup[open] summary svg{transform:rotate(90deg)}
+#watcher .projectGroup summary .mini{padding:2px 7px;border-radius:6px;background:#8ed1ff16;font-variant-numeric:tabular-nums}
+#watcher .projectGroup summary:hover{background:#8ed1ff20}
+#watcher .sessionChoice{width:100%;padding:10px 9px 10px 17px;text-align:left;gap:12px;white-space:normal}
+#watcher .sessionChoice+.sessionChoice{border-top:1px solid var(--edge);border-radius:0}
+#watcher .sessionChoice .bindText{display:flex;align-items:center;gap:3px}
 #watcher .picker .todoChoice{display:flex;width:100%;text-align:left;gap:10px;padding:10px;white-space:normal}
 #watcher .choiceTitle{display:block;overflow-wrap:anywhere;margin-bottom:2px;font-size:14px}
 #watcher .todoChoice[data-act=unlink]{background:#8ed1ff0d}

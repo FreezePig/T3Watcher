@@ -12,7 +12,6 @@ function save(){
 }
 
 function sessionAction(type,id){
- if(type==='open'&&!threadById.get(id)?.canOpen)return notice('暂无可用的 T3 会话链接');
  if(!shade.hidden)closeDialog();
  post(type,{id});
 }
@@ -112,7 +111,7 @@ channel.addEventListener('message',({data:message})=>{
    previousRegion='';syncRegions();
    break;
   case 'catalog':
-   if(drag)pendingCatalog=message;
+   if(drag||pendingCatalog)pendingCatalog=message;
    else setCatalog(message);
    break;
   case 'status':{
@@ -131,7 +130,9 @@ channel.addEventListener('message',({data:message})=>{
 function flushCatalog(){
  if(!drag&&pendingCatalog){setCatalog(pendingCatalog);pendingCatalog=null}
 }
-window.addEventListener('pointerup',flushCatalog);
+// Replacing a pressed row on pointerup detaches the target before Chromium
+// dispatches click. A real drop still flushes synchronously in the drag handler.
+window.addEventListener('pointerup',()=>{if(pendingCatalog)setTimeout(flushCatalog,0)});
 setInterval(()=>{
  if(!data)return;
  const now=today();

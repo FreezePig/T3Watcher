@@ -19,6 +19,9 @@ internal sealed class SessionDirectory
         return key;
     }
 
+    public bool TryResolve(string key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out TodoSessionReference? session) =>
+        references.TryGetValue(key, out session);
+
     public TodoSessionReference Resolve(string key) => references.TryGetValue(key, out var reference)
         ? reference : throw new TodoStoreException("会话标识已失效，请重新选择。");
 }
