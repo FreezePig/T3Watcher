@@ -16,7 +16,7 @@ T3Watcher 把待办清单、日历和 T3 Code 会话放在 Windows 桌面上。�
 8. 拖动标题栏移动面板，拖右下角缩放。底栏可单独切换组件。布局键恢复三个视图的默认位置和大小，再按一次隐藏全部视图，底栏保留。
 9. 默认情况下，组件和底栏始终位于桌面图标之上、其他应用之下。需要覆盖其他应用时，在托盘选择「保持在其他窗口上方」。按 Esc 逐层返回后可隐藏整个窗口，双击托盘图标重新显示。
 
-底栏默认使用罗小黑，单击摸头或唤醒，双击叫出嘿咻，右键预览和更换形象。空闲一段时间后会打哈欠、趴下睡觉。应用图标和托盘图标保持原样。
+程序和托盘图标是从传送环中探出头的三只嘿咻。底栏默认使用罗小黑，单击摸头或唤醒，双击叫出嘿咻，右键预览和更换形象。空闲一段时间后会打哈欠、趴下睡觉。更换底栏形象不会改变程序和托盘图标。
 
 ## 数据和连接
 
@@ -35,7 +35,7 @@ T3Watcher 把待办清单、日历和 T3 Code 会话放在 Windows 桌面上。�
 ```powershell
 dotnet build src/T3Watcher.csproj -c Release -r win-x64
 dotnet run --project tests/T3Watcher.Tests.csproj -c Release -r win-x64 -- --desktop
-dotnet publish src/T3Watcher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:EnableCompressionInSingleFile=true -o dist/T3Watcher-v0.5.6-win-x64
+dotnet publish src/T3Watcher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:EnableCompressionInSingleFile=true -o dist/T3Watcher-v0.5.7-win-x64
 ```
 
-测试使用 `.temp-delete/desktop-v056/tests` 下的隔离数据库和浏览器目录。可在 `--desktop` 后加 `--live`，用现有只读授权检查本机 T3 会话及待办绑定。这项测试会在隔离数据库中保存一条真实会话的关联信息。
+测试使用 `.temp-delete/desktop-v057/tests` 下的隔离数据库和浏览器目录。可在 `--desktop` 后加 `--live`，用现有只读授权检查本机 T3 会话及待办绑定。这项测试会在隔离数据库中保存一条真实会话的关联信息。

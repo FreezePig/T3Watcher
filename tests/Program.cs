@@ -16,7 +16,7 @@ internal static class Program
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(root.FullName, "src", "T3Watcher.csproj")))
             root = root.Parent ?? throw new InvalidOperationException("Run the tests inside the T3Watcher project.");
-        string run = Path.Combine(root.FullName, ".temp-delete", "desktop-v056", "tests", Guid.NewGuid().ToString("N"));
+        string run = Path.Combine(root.FullName, ".temp-delete", "desktop-v057", "tests", Guid.NewGuid().ToString("N"));
         Console.WriteLine(run);
         TestCalendar(Path.Combine(run, "calendar.sqlite3"));
         if (!args.Contains("--desktop")) return 0;
