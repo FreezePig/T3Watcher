@@ -443,6 +443,10 @@ internal static class Program
             closeDialog();task(chosen).links=[];channel.postMessage=clickProbe.original;
             undoState=null;setCatalog(clickProbe.catalog);draw();delete window.clickProbe;
             """);
+        await Js("$('.toast').hidden=true;sessionAction('open','unknown-session')");
+        for (int i = 0; i < 20 && await Js("$('.toast').hidden") == "true"; i++) await Task.Delay(25);
+        Check(await Js("!$('.toast').hidden&&$('.toast').textContent.includes('无法打开会话')&&errorBar.hidden") == "true",
+            "missing session route shows a notice without a save error");
         var pickerResult = await Js("""
             (()=>{
                 const item=task(chosen),original={sessions:threads,projects,sortMode,waitingCount};
@@ -473,7 +477,10 @@ internal static class Program
                     if(!$$('.projectGroup')[1].open)return 'lost expanded project';
                     search('同名');
                     if($$('.projectGroup[open]').length!==2||choices().length!==2)return 'project search';
+                    $('.projectGroup summary').click();update();
+                    if($$('.projectGroup[open]').length!==1)return 'lost search collapse';
                     search('核对');
+                    if($$('.projectGroup[open]').length!==2)return 'new query must reveal results';
                     rows[0].linkable=false;update();
                     if(choices().join()!=='remote'||$('#linkSearch').value!=='核对')return 'settled during search';
                     search('找不到');

@@ -765,11 +765,13 @@ function bindingDialog(title,subject,placeholder,rows,byProject=false){
 function picker(id){
  const item=task(id);
  if(!item)return;
- const expanded=new Map();
- let searching=false;
+ const expanded=new Map(),filtered=new Map();
+ let previousQuery='';
  bindingDialog('绑定会话',item.name,'搜索项目或会话',(q,list)=>{
-  if(!searching)for(const group of $$('.projectGroup',list))expanded.set(group.dataset.project,group.open);
-  searching=!!q;
+  const previous=previousQuery?filtered:expanded;
+  for(const group of $$('.projectGroup',list))previous.set(group.dataset.project,group.open);
+  if(q!==previousQuery)filtered.clear();
+  previousQuery=q;
   $('#linkedCount').textContent='已绑定 '+item.links.length+' 条 · 仅显示未收尾会话';
   const groups=new Map(),nameCounts=new Map(),linked=new Set(item.links);
   for(const t of threads){
@@ -787,7 +789,7 @@ function picker(id){
   return sorted.map(([key,{name,rows}])=>{
    const matches=name.toLowerCase().includes(q)?rows:rows.filter(t=>t.name.toLowerCase().includes(q));
    if(!matches.length)return '';
-   const open=searching||(expanded.get(key)??(groups.size===1||name===item.project));
+   const open=q?(filtered.get(key)??true):(expanded.get(key)??(groups.size===1||name===item.project));
    const {environmentId='',projectId=''}=rows[0];
    const suffix=nameCounts.get(name)>1?' · '+environmentId.slice(0,8)+' / '+projectId.slice(0,8):'';
    const choices=matches.map(t=>`<button class="sessionChoice" data-act="addLink" ${tag(t.id)} data-owner="${id}">
