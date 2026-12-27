@@ -541,7 +541,21 @@ function mountNoteEditor(element){
    const {$cursor}=s.selection;
    if(!$cursor||$cursor.parentOffset)return false;
    if($cursor.parent.type===heading)return PM.setBlockType(paragraph)(s,dispatch);
-   return PM.liftListItem(list_item)(s,dispatch);
+   if($cursor.depth>1)return PM.liftListItem(list_item)(s,dispatch);
+   // The default join would wrap this paragraph back into the preceding list,
+   // undoing the previous Backspace. Join the text at the last item's end instead.
+   const cut=s.doc.resolve($cursor.before()),list=cut.nodeBefore;
+   if(list?.type!==ordered_list&&list?.type!==bullet_list)return false;
+   if(dispatch){
+    const end=PM.TextSelection.findFrom(cut,-1,true).from;
+    const tr=s.tr.delete(end,$cursor.pos);
+    // Lifting a middle item splits the list. Reconnect it to continue numbering.
+    const after=s.doc.resolve($cursor.after());
+    if(after.nodeAfter?.type===list.type)tr.join(tr.mapping.map(after.pos));
+    tr.setSelection(PM.TextSelection.create(tr.doc,end));
+    dispatch(tr.scrollIntoView());
+   }
+   return true;
   }),
   Enter:PM.chainCommands(PM.splitListItem(list_item),PM.liftListItem(list_item)),
   'Shift-Enter':PM.chainCommands(PM.liftListItem(list_item),PM.baseKeymap.Enter)
