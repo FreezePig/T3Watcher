@@ -72,7 +72,7 @@ function watchRegions(){
  syncRegions();
 }
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){cancelDrag();return}
+ if(document.hidden){pressedSession=null;cancelDrag();flushCatalog();return}
  previousRegion='';syncRegions();
 });
 
@@ -93,7 +93,10 @@ function reportFailure(message){
  errorBar.hidden=false;
 }
 
-let day=today(),pendingCatalog;
+let day=today(),pendingCatalog,pressedSession=null;
+window.addEventListener('pointerdown',e=>{
+ if(e.button===0&&e.target.closest('.thread,.picker'))pressedSession=e.pointerId;
+});
 channel.addEventListener('message',({data:message})=>{
  switch(message.type){
   case 'state':
@@ -111,7 +114,7 @@ channel.addEventListener('message',({data:message})=>{
    previousRegion='';syncRegions();
    break;
   case 'catalog':
-   if(drag||pendingCatalog)pendingCatalog=message;
+   if(drag||pressedSession!==null||pendingCatalog)pendingCatalog=message;
    else setCatalog(message);
    break;
   case 'status':{
@@ -123,7 +126,7 @@ channel.addEventListener('message',({data:message})=>{
   case 'saved':errorBar.hidden=true;break;
   case 'failure':reportFailure(message.text);break;
   case 'notice':notice(message.text);break;
-  case 'cancelDrag':cancelDrag();break;
+  case 'cancelDrag':pressedSession=null;cancelDrag();flushCatalog();break;
   case 'input':companion?.activity(message.x,message.y);break;
  }
 });
@@ -132,7 +135,13 @@ function flushCatalog(){
 }
 // Replacing a pressed row on pointerup detaches the target before Chromium
 // dispatches click. A real drop still flushes synchronously in the drag handler.
-window.addEventListener('pointerup',()=>{if(pendingCatalog)setTimeout(flushCatalog,0)});
+function releaseSession(e){
+ if(e.type==='blur'||pressedSession===e.pointerId)pressedSession=null;
+ if(pendingCatalog)setTimeout(()=>{if(pressedSession===null)flushCatalog()},0);
+}
+window.addEventListener('pointerup',releaseSession);
+window.addEventListener('pointercancel',releaseSession);
+window.addEventListener('blur',releaseSession);
 setInterval(()=>{
  if(!data)return;
  const now=today();

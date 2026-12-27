@@ -930,6 +930,9 @@ function clickAction(el){
   case 'pickTodo':pickTodo(v);break;
   case 'unlink':if(!shade.hidden)closeDialog();unbind(v,owner);break;
   case 'addLink':
+   // The candidate can settle between pointerdown and click.
+   flushCatalog();
+   if(!threadById.get(v)?.linkable)break;
    if(el.matches('.sessionChoice')){
     associate(v,owner);lastFocus=$('#mon [data-act=pick]');$('#linkSearch').oninput();
    }else{closeDialog();associate(v,owner)}

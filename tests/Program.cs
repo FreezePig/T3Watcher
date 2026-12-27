@@ -43,24 +43,33 @@ internal static class Program
                     await Task.Delay(300);
                     var script = "threads.filter(t=>t.status!==3).length";
                     Check(await window.Surface.CoreWebView2.ExecuteScriptAsync(script) == total.ToString(), "catalog delivery");
-                    Check(identified == total, "missing environment identity");
-                    var linked = await window.Surface.CoreWebView2.ExecuteScriptAsync("""
-                        (()=>{
-                            const t=threads.find(row=>row.linkable);
-                            const item=data.tasks[0],slot=block(blockId);
-                            associate(t.id,slot.id);
-                            if(item.links.length||'links' in slot)return false;
-                            associate(t.id,item.id);
-                            const group=document.querySelectorAll('.linklist .thread');
-                            return group.length===1 && group[0].dataset.owner===item.id &&
-                                group[0].querySelectorAll('[data-act=unlink]').length===1;
-                        })()
-                        """);
-                    Check(linked == "true", "session links belong to the task only");
-                    await Task.Delay(350);
-                    var local = new TodoStore(Path.Combine(run, "todos.sqlite3")).LoadCalendar(new());
-                    Check(local.Tasks.Single().Links.Length == 1 && local.Blocks.Length == 2,
-                        "link persistence");
+                    if (bindable == 0)
+                    {
+                        Check(await window.Surface.CoreWebView2.ExecuteScriptAsync("""
+                            (()=>{picker(chosen);const empty=!!$('.sessionPicker .empty')&&!$('.sessionChoice');
+                                closeDialog();return empty})()
+                            """) == "true", "no unsettled session candidates");
+                    }
+                    else
+                    {
+                        Check(identified == total, "missing environment identity");
+                        var linked = await window.Surface.CoreWebView2.ExecuteScriptAsync("""
+                            (()=>{
+                                const t=threads.find(row=>row.linkable);
+                                const item=data.tasks[0],slot=block(blockId);
+                                associate(t.id,slot.id);
+                                if(item.links.length||'links' in slot)return false;
+                                associate(t.id,item.id);
+                                const group=document.querySelectorAll('.linklist .thread');
+                                return group.length===1 && group[0].dataset.owner===item.id &&
+                                    group[0].querySelectorAll('[data-act=unlink]').length===1;
+                            })()
+                            """);
+                        Check(linked == "true", "session links belong to the task only");
+                        await Task.Delay(350);
+                        var local = new TodoStore(Path.Combine(run, "todos.sqlite3")).LoadCalendar(new());
+                        Check(local.Tasks.Single().Links.Length == 1 && local.Blocks.Length == 2, "link persistence");
+                    }
                     Check(await window.Surface.CoreWebView2.ExecuteScriptAsync("threads.filter(t=>t.linkable).length") ==
                         bindable.ToString(), "binding eligibility");
                     Console.WriteLine($"PASS read-only T3 catalog, {bindable}/{total} linkable, {model.VisibleThreads.Count(t => t.CanOpen)} routes");
@@ -376,51 +385,62 @@ internal static class Program
             })()
             """);
         Check(result == "2", "UI schedule returned " + result + " " + await Js("document.body.innerText.slice(-300)"));
-        var clickPoint = JsonSerializer.Deserialize<double[]>(await Js("""
+        await Js("""
             (()=>{
-                const item=task(chosen);
-                const session={id:'click',name:'已绑定',project:'测试',agentName:'T3',agent:3,status:1,
-                    linkable:true};
+                const session={id:'click',name:'已绑定',project:'测试',agentName:'T3',agent:3,status:1,linkable:true};
                 window.clickProbe={original:channel.postMessage,messages:[],catalog:{sessions:threads,projects,sortMode,waitingCount}};
                 channel.postMessage=message=>clickProbe.messages.push(message);
-                item.links.push(session.id);
-                setCatalog({...clickProbe.catalog,sessions:[session]});
-                renderMon();
-                const title=$('.linklist .thread .tt');
-                title.scrollIntoView({block:'nearest'});
-                const r=title.getBoundingClientRect();
-                return [r.x+r.width/2,r.y+r.height/2];
-            })()
-            """))!;
-        async Task Mouse(string type, int buttons) => await web.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
-            JsonSerializer.Serialize(new { type, x = clickPoint[0], y = clickPoint[1], button = "left", buttons, clickCount = 1 }));
-        await Mouse("mousePressed", 1);
-        await Mouse("mouseReleased", 0);
-        Check(await Js("clickProbe.messages.splice(0).filter(m=>m.type==='open'&&m.id==='click').length") == "1",
-            "plain linked session click");
-        await Mouse("mousePressed", 1);
-        Check(await Js("drag?.kind") == "\"th\"", "session press");
-        await Js("pendingCatalog={...clickProbe.catalog,sessions:[{...threads[0],name:'已更新'}]}");
-        await Mouse("mouseReleased", 0);
-        for (int i = 0; i < 20 && await Js("!!pendingCatalog") == "true"; i++) await Task.Delay(20);
-        var clickResult = await Js("""
-            (()=>{
-                try {
-                    const opened=()=>clickProbe.messages.filter(m=>m.type==='open'&&m.id==='click').length;
-                    if(opened()!==1)return 'missed click during refresh';
-                    if($('.linklist .tt').textContent!=='已更新')return 'missed refresh';
-                    $('.linklist [data-act=unlink]').click();
-                    if(opened()!==1||task(chosen).links.length)return 'unlink also opened';
-                    return 'ok';
-                } finally {
-                    channel.postMessage=clickProbe.original;
-                    task(chosen).links=[];
-                    undoState=null;
-                    setCatalog(clickProbe.catalog);draw();delete window.clickProbe;
-                }
+                task(chosen).links=[session.id];
+                setCatalog({...clickProbe.catalog,sessions:[session]});renderMon();
             })()
             """);
-        Check(clickResult == "\"ok\"", "linked session click " + clickResult);
+        async Task Click(string selector, string? update = null)
+        {
+            var point = JsonSerializer.Deserialize<double[]>(await Js($$"""
+                (()=>{
+                    const target=$({{JsonSerializer.Serialize(selector)}});
+                    target.scrollIntoView({block:'nearest'});
+                    const r=target.getBoundingClientRect();
+                    return [r.x+r.width/2,r.y+r.height/2];
+                })()
+                """))!;
+            async Task Mouse(string type, int buttons) => await web.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
+                JsonSerializer.Serialize(new { type, x = point[0], y = point[1], button = "left", buttons, clickCount = 1 }));
+            await Mouse("mousePressed", 1);
+            if (update != null)
+            {
+                web.PostWebMessageAsJson(await Js("({type:'catalog',projects,sortMode,sessions:[{...threads[0]," + update + "}]})"));
+                for (int i = 0; i < 20 && await Js("!!pendingCatalog") != "true"; i++) await Task.Delay(20);
+                Check(await Js("!!pendingCatalog") == "true", "defer refresh while pressing " + selector);
+            }
+            await Mouse("mouseReleased", 0);
+            for (int i = 0; i < 20 && await Js("!!pendingCatalog") == "true"; i++) await Task.Delay(20);
+            Check(await Js("!!pendingCatalog") == "false", "refresh after click " + selector);
+        }
+        const string opens = "clickProbe.messages.filter(m=>m.type==='open'&&m.id==='click').length";
+        await Click(".linklist .tt");
+        Check(await Js(opens) == "1", "plain linked session click");
+        await Click(".linklist .tt", "name:'已更新',status:3,linkable:false");
+        Check(await Js(opens) == "2" && await Js("$('.linklist .tt').textContent==='已更新'") == "true",
+            "live click during refresh");
+        await Click(".linklist .tt", "name:'离线'");
+        Check(await Js(opens) == "3", "saved route click during refresh");
+        await Click(".linklist [data-act=unlink]", "status:1,linkable:true");
+        Check(await Js(opens) == "3" && await Js("task(chosen).links.length") == "0", "unlink without opening");
+        await Js("picker(chosen)");
+        await Click(".projectGroup summary", "name:'候选'");
+        Check(await Js("$('.projectGroup').open") == "false", "collapse project during refresh");
+        await Click(".projectGroup summary", "name:'更新候选'");
+        await Click(".sessionChoice", "linkable:false");
+        Check(await Js("!task(chosen).links.length&&!!$('.sessionPicker .empty')") == "true",
+            "reject candidate settled during press");
+        await Js("setCatalog({...clickProbe.catalog,sessions:[{...threads[0],linkable:true}]})");
+        await Click(".sessionChoice", "name:'仍可绑定'");
+        Check(await Js("task(chosen).links.join()") == "\"click\"", "bind valid candidate during refresh");
+        await Js("""
+            closeDialog();task(chosen).links=[];channel.postMessage=clickProbe.original;
+            undoState=null;setCatalog(clickProbe.catalog);draw();delete window.clickProbe;
+            """);
         var pickerResult = await Js("""
             (()=>{
                 const item=task(chosen),original={sessions:threads,projects,sortMode,waitingCount};
