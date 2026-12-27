@@ -35,11 +35,13 @@ internal static class Program
                 if (args.Contains("--live"))
                 {
                     var model = (MonitorViewModel)window.DataContext;
+                    bool receivedSnapshot = false;
+                    model.CatalogChanged += () => receivedSnapshot = true;
                     await model.StartAsync().WaitAsync(TimeSpan.FromSeconds(45));
+                    Check(receivedSnapshot, "No live snapshot. " + model.FooterStatus);
                     int total = model.VisibleThreads.Count;
                     int identified = model.VisibleThreads.Count(t => t.SessionKey != null);
                     int bindable = model.VisibleThreads.Count(t => t.CanBind);
-                    Check(total > 0, "No live session data. " + model.FooterStatus);
                     await Task.Delay(300);
                     var script = "threads.filter(t=>t.status!==3).length";
                     Check(await window.Surface.CoreWebView2.ExecuteScriptAsync(script) == total.ToString(), "catalog delivery");
@@ -457,6 +459,9 @@ internal static class Program
                 const send=channel.postMessage;
                 try {
                     channel.postMessage=()=>{};
+                    setCatalog({...original,sessions:[]});picker(chosen);
+                    if(!$('.sessionPicker .empty')||choices().length)return 'empty catalog';
+                    closeDialog();
                     item.links=['linked','offline'];
                     update();renderMon();$('#mon [data-act=pick]').click();
                     const groups=$$('.projectGroup');
