@@ -300,6 +300,43 @@ internal static class Program
             prefs["mon"] is { Alpha: 75, Pin: true }, "independent panel settings persisted");
         await Js("document.querySelector('[data-act=layout]').click()");
         Console.WriteLine("PASS session drag targets, tooltip removal and independent settings");
+        var backspace = await Js("""
+            (()=>{
+                function press(key,repeat=false){
+                    noteView.dom.dispatchEvent(new KeyboardEvent('keydown',{
+                        key,keyCode:key==='Enter'?13:8,repeat,bubbles:true,cancelable:true
+                    }));
+                }
+                const value=()=>document.querySelector('#taskForm').elements.description.value;
+                try {
+                    for(const [line,marker] of [['1. 步骤','2. '],['- 步骤','- '],['正文','']]){
+                        taskForm({name:'退格验证',project:'个人',color:0,description:line});
+                        noteView.dispatch(noteView.state.tr.setSelection(PM.TextSelection.atEnd(noteView.state.doc)));
+                        press('Enter');
+                        if(value()!==line+'\n'+marker)return 'newline '+value();
+                        press('Backspace');
+                        if(marker){
+                            if(value()!==line+'\n')return 'remove marker '+value();
+                            press('Backspace',true);
+                        }
+                        const {doc,selection}=noteView.state;
+                        if(value()!==line||!selection.eq(PM.TextSelection.atEnd(doc)))return 'return to '+line+': '+doc;
+                    }
+                    const link='[乙](https://example.org/)';
+                    taskForm({name:'退格验证',project:'个人',color:0,description:'3. 甲\n4. '+link+'\n5. 丙'});
+                    const start=noteView.posAtDOM(noteView.dom.querySelector('li:nth-child(2) div'),0);
+                    noteView.dispatch(noteView.state.tr.setSelection(PM.TextSelection.create(noteView.state.doc,start)));
+                    press('Backspace');
+                    press('Backspace',true);
+                    if(value()!=='3. 甲'+link+'\n4. 丙'||noteView.state.selection.$cursor?.parentOffset!==1)
+                        return 'merge middle item '+value();
+                    if(!parseDescription(value()).eq(noteView.state.doc))return 'list changed on reopen';
+                    return 'ok';
+                } finally {closeDialog()}
+            })()
+            """);
+        Check(backspace == "\"ok\"", "description Backspace " + backspace);
+        Console.WriteLine("PASS description Backspace, cursor position, links and list numbering");
         var result = await Js("""
             (()=>{
               const input=document.querySelector('#quick textarea');
