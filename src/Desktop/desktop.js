@@ -757,7 +757,6 @@ function bindingDialog(title,subject,placeholder,rows,byProject=false){
    (target||search).focus({preventScroll:true});
   }
   list.scrollTop=y;
-  if(key&&list.contains(document.activeElement))document.activeElement.scrollIntoView({block:'nearest'});
   placeDialog();
  }
  search.oninput=fill;fill();
@@ -773,25 +772,30 @@ function picker(id){
   if(q!==previousQuery)filtered.clear();
   previousQuery=q;
   $('#linkedCount').textContent='已绑定 '+item.links.length+' 条 · 仅显示未收尾会话';
-  const groups=new Map(),nameCounts=new Map(),linked=new Set(item.links);
+  const groups=new Map(),nameCounts=new Map(),prefixes=new Set(),ambiguous=new Set(),linked=new Set(item.links);
   for(const t of threads){
    if(!t.linkable||linked.has(t.id))continue;
    const key=JSON.stringify([t.environmentId,t.projectId||t.project]);
    if(!groups.has(key)){
     nameCounts.set(t.project,(nameCounts.get(t.project)||0)+1);
-    groups.set(key,{name:t.project,rows:[]});
+    const short=(t.environmentId||'').slice(0,8)+' / '+(t.projectId||'').slice(0,8);
+    const prefix=JSON.stringify([t.project,short]);
+    if(prefixes.has(prefix))ambiguous.add(prefix);
+    prefixes.add(prefix);
+    groups.set(key,{name:t.project,short,prefix,rows:[]});
    }
    groups.get(key).rows.push(t);
   }
   if(!groups.size)return '<div class="empty">暂无可绑定的未收尾会话</div>';
   const sorted=[...groups].sort(([,a],[,b])=>Number(b.name===item.project)-Number(a.name===item.project)||
    a.name.localeCompare(b.name,'zh-CN'));
-  return sorted.map(([key,{name,rows}])=>{
+  return sorted.map(([key,{name,short,prefix,rows}])=>{
    const matches=name.toLowerCase().includes(q)?rows:rows.filter(t=>t.name.toLowerCase().includes(q));
    if(!matches.length)return '';
    const open=q?(filtered.get(key)??true):(expanded.get(key)??(groups.size===1||name===item.project));
    const {environmentId='',projectId=''}=rows[0];
-   const suffix=nameCounts.get(name)>1?' · '+environmentId.slice(0,8)+' / '+projectId.slice(0,8):'';
+   const identity=ambiguous.has(prefix)?environmentId+' / '+projectId:short;
+   const suffix=nameCounts.get(name)>1?' · '+identity:'';
    const choices=matches.map(t=>`<button class="sessionChoice" data-act="addLink" ${tag(t.id)} data-owner="${id}">
     <span class="f1"><span class="choiceTitle">${esc(t.name)}</span>
      <span class="mini muted">${esc(labels[t.status])} · ${esc(t.agentName)}${t.elapsed?' · '+esc(t.elapsed):''}</span></span>
@@ -937,6 +941,9 @@ function clickAction(el){
    if(!threadById.get(v)?.linkable)break;
    if(el.matches('.sessionChoice')){
     associate(v,owner);lastFocus=$('#mon [data-act=pick]');$('#linkSearch').oninput();
+    // Only a deliberate bind should scroll to the next choice. A background
+    // refresh can restore focus to a row the user has already scrolled past.
+    if(document.activeElement.matches('.sessionChoice'))document.activeElement.scrollIntoView({block:'nearest'});
    }else{closeDialog();associate(v,owner)}
    break;
  }

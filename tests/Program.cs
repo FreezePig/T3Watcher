@@ -465,6 +465,17 @@ internal static class Program
                     channel.postMessage=()=>{};
                     setCatalog({...original,sessions:[]});picker(chosen);
                     if(!$('.sessionPicker .empty')||choices().length)return 'empty catalog';
+                    setCatalog({...original,sessions:[session('a','甲','同名','project-01'),session('b','乙','同名','project-02')]});
+                    const titles=$$('.projectGroup summary').map(el=>el.textContent);
+                    if(titles.length!==2||titles[0]===titles[1])return 'ambiguous project prefix';
+                    const many=Array.from({length:24},(_,i)=>({...current,id:'long'+i}));
+                    setCatalog({...original,sessions:many});
+                    const list=$('.sessionPicker');
+                    $('.projectGroup summary').focus();list.scrollTop=500;
+                    const y=list.scrollTop;
+                    setCatalog({...original,sessions:many.slice(0,-1)});
+                    if(!y||Math.abs(list.scrollTop-y)>1||!document.activeElement.matches('summary'))
+                       return 'refresh scrolled back to the focused project';
                     closeDialog();
                     item.links=['linked','offline'];
                     update();renderMon();$('#mon [data-act=pick]').click();
