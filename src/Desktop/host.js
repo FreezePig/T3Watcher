@@ -43,6 +43,22 @@ function setCatalog(message){
 // The native window is clipped to the visible cards. Keep the region in sync
 // with resize, zoom and transient UI without observing the avatar's frames.
 let scheduled=false,previousRegion='';
+function movingRegions(d,{x,y,width,height},radius){
+ // SetWindowRgn and WebView composition run independently. Leave room for
+ // nearby frames and only recut the HWND when the panel nears that margin.
+ const px=Math.min(96,(innerWidth-width)/4),py=Math.min(96,(innerHeight-height)/4);
+ const anchor=d.clipAnchor;
+ if(!anchor||Math.abs(x-anchor.x)>px/2||Math.abs(y-anchor.y)>py/2){
+  d.clipAnchor={x,y};
+  const left=Math.max(3,x-px),top=Math.max(3,y-py);
+  d.clips=[[left,top,Math.min(innerWidth-3,x+width+px)-left,Math.min(innerHeight-3,y+height+py)-top,radius]];
+  // A fast jump can skip the whole margin. Keep the preceding frame too.
+  const [oldX,oldY]=d.lastPosition||d.box;
+  if(Math.abs(x-oldX)>px||Math.abs(y-oldY)>py)d.clips.push([oldX,oldY,width,height,radius]);
+ }
+ d.lastPosition=[x,y];
+ return d.clips;
+}
 function syncRegions(){
  if(scheduled)return;
  scheduled=true;
@@ -53,10 +69,11 @@ function syncRegions(){
   // into an input target. A hidden ancestor also removes its children's boxes.
   const rects=[];
   for(const node of $$('.widget,.dock,.dock .xhSprite,#dialog,.toast,.saveError,.ghost')){
-   const {x,y,width,height}=node.getBoundingClientRect();
+   const rect=node.getBoundingClientRect(),{x,y,width,height}=rect;
    if(width>0&&height>0){
-    const radius=node.matches('.dock')?parseFloat(getComputedStyle(node).borderTopLeftRadius):0;
-    rects.push([x,y,width,height,radius]);
+    const radius=node.matches('.widget,.dock')?parseFloat(getComputedStyle(node).borderTopLeftRadius):0;
+    if(drag?.active&&drag.kind==='move'&&node.id===drag.id)rects.push(...movingRegions(drag,rect,radius));
+    else rects.push([x,y,width,height,radius]);
    }
   }
   const region={width:innerWidth,height:innerHeight,rects},key=JSON.stringify(region);
