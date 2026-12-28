@@ -250,6 +250,17 @@ internal static class Program
             await Mouse("mouseMoved", 180, 64);
             await Mouse("mouseReleased", 180, 64);
             Check(await Js("boxFor('mon').map(Math.round).join()==='116,22,420,330' && !$('.handle',mon)") == "true", "locked panel");
+            // Simulate a short workspace where the default height is below 320.
+            await Js("""
+                layoutMap.mon=[80,10,400,302];
+                Object.assign(data.widgets.mon,{locked:false,box:null,viewport:null});
+                position('mon');renderMon();
+                """);
+            await Mouse("mousePressed", 469, 301);
+            await Mouse("mouseMoved", 489, 301);
+            await Mouse("mouseReleased", 489, 301);
+            Check(await Js("boxFor('mon').map(Math.round).join()==='80,10,420,302'") == "true",
+                "horizontal resize changed compact panel height");
         }
         finally
         {

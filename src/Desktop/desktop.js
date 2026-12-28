@@ -110,6 +110,12 @@ function resizeDesktop(){
  for(const id of keys)position(id);
  order();
 }
+function panelMinimum(k){
+ // Moving a compact default panel or resizing just one axis must not
+ // enlarge the other axis when the first manual box is saved.
+ const [,,w,h]=layoutMap[k];
+ return [Math.min(k==='cal'?394:228,w),Math.min(320,h)];
+}
 function boxFor(k){
  const W=desk.clientWidth,H=desk.clientHeight;
  const {box,viewport}=data.widgets[k];
@@ -126,10 +132,9 @@ function boxFor(k){
  }
  if(!box&&W<890)return layoutMap[k];
  const bottom=fit?Math.max(3,H-90):H-3;
- // On compact screens a default panel can be smaller than the resize
- // minimum. Moving it must not enlarge it when its first box is saved.
- w=round(w,Math.min(W-6,k==='cal'?394:228,layoutMap[k][2]),W-6);
- h=round(h,Math.min(320,bottom-3,layoutMap[k][3]),bottom-3);
+ const [minW,minH]=panelMinimum(k);
+ w=round(w,Math.min(W-6,minW),W-6);
+ h=round(h,Math.min(minH,bottom-3),bottom-3);
  return [round(x,3,W-w-3),round(y,3,bottom-h),w,h];
 }
 function alpha(k,n=data.widgets[k].alpha){
@@ -1126,9 +1131,9 @@ document.addEventListener('pointermove',e=>{
   const [x,y]=movedBox(d,e);
   $('#'+d.id).style.transform=`translate3d(${x-d.box[0]}px,${y-d.box[1]}px,0)`;
  }else if(d.kind==='resize'){
-  const [a,b,w,h]=d.box;
+  const [a,b,w,h]=d.box,[minW,minH]=panelMinimum(d.id);
   data.widgets[d.id].viewport=[desk.clientWidth,desk.clientHeight];
-  data.widgets[d.id].box=[a,b,round(w+dx,d.id==='cal'?394:228,desk.clientWidth-a-3),round(h+dy,320,desk.clientHeight-b-3)];
+  data.widgets[d.id].box=[a,b,round(w+dx,minW,desk.clientWidth-a-3),round(h+dy,minH,desk.clientHeight-b-3)];
   position(d.id);
  }else{
   const tl=$('.timeline'),r=tl?.getBoundingClientRect();
