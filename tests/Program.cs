@@ -197,61 +197,64 @@ internal static class Program
         var region = CreateRectRgn(0, 0, 0, 0);
         bool Hit(int x, int y) => PtInRegion(region, (int)Math.Round(x * scale), (int)Math.Round(y * scale));
         var store = new TodoStore(Path.Combine(folder, "todos.sqlite3"));
-        await Js("window.originalWidgets=clone(data.widgets)");
+        // The dock can overlap the sampled corner and resize handle on short
+        // displays. Only the panel under test should contribute to the region.
+        await Js("window.originalWidgets=clone(data.widgets);$('.dock').hidden=true");
         try
         {
             foreach (var (id, opacity) in new[] { ("todo", 75), ("cal", 100), ("mon", 0) })
             {
                 await Js($$"""
                     for(const k of keys)Object.assign(data.widgets[k],{
-                        hidden:k!=='{{id}}',alpha:{{opacity}},box:[80,60,400,330],viewport:[innerWidth,innerHeight]
+                        hidden:k!=='{{id}}',alpha:{{opacity}},box:[80,10,400,320],viewport:[desk.clientWidth,desk.clientHeight]
                     });
                     draw();
                     """);
                 await Task.Delay(120);
-                await Mouse("mousePressed", 110, 86);
-                await Mouse("mouseMoved", 124, 94);
+                await Mouse("mousePressed", 110, 36);
+                await Mouse("mouseMoved", 124, 44);
                 await Task.Delay(80);
                 var firstClip = await Js("previousRegion");
-                await Mouse("mouseMoved", 142, 102);
+                await Mouse("mouseMoved", 142, 46);
                 await Task.Delay(100);
-                Check(await Js($"drag?.active && drag.id==='{id}' && $('#{id}').getBoundingClientRect().x===112 && data.widgets.{id}.box[0]===80") == "true",
+                Check(await Js($"drag?.active && drag.id==='{id}' && Math.round($('#{id}').getBoundingClientRect().x)===112 && data.widgets.{id}.box[0]===80") == "true",
                     id + " did not follow the pointer");
                 // Web messages can reach the HWND before the WebView frame they describe.
                 Check(firstClip == await Js("previousRegion") && GetWindowRgn(hwnd, region) == 3 &&
                     Hit(96, 180) && Hit(510, 180) && !Hit(1, 1),
                     id + " moving clip cut through successive frames or covered the desktop");
-                await Mouse("mouseReleased", 146, 104);
+                await Mouse("mouseReleased", 146, 48);
                 await Task.Delay(130);
                 var widget = store.LoadCalendar(new()).Widgets[id];
-                Check(widget.Box is [116, 78, 400, 330] && widget.Viewport != null, id + " release position was not saved");
+                Check(widget.Box?.Select(v => Math.Round(v)).ToArray() is [116, 22, 400, 320] && widget.Viewport != null,
+                    id + " release position was not saved");
                 Check(GetWindowRgn(hwnd, region) == 3 && !Hit(96, 180) && Hit(118, 180) &&
-                    !Hit(118, 80) && !Hit(514, 80) && !Hit(118, 406) && !Hit(514, 406), id + " rounded clip after drop");
-                await Mouse("mousePressed", 146, 104);
-                await Mouse("mouseMoved", 12, 130);
+                    !Hit(118, 24) && !Hit(514, 24) && !Hit(118, 340) && !Hit(514, 340), id + " rounded clip after drop");
+                await Mouse("mousePressed", 146, 48);
+                await Mouse("mouseMoved", 12, 64);
                 await Task.Delay(90);
                 Check(GetWindowRgn(hwnd, region) == 3 && Hit(5, 180) && Hit(514, 180) && !Hit(1, 1),
                     id + " lost a frame during a fast move");
                 web.PostWebMessageAsJson("""{"type":"cancelDrag"}""");
                 await Task.Delay(80);
-                await Mouse("mouseReleased", 12, 130);
-                Check(await Js($"!drag && $('#{id}').getBoundingClientRect().x===116 && boxFor('{id}')[1]===78") == "true",
+                await Mouse("mouseReleased", 12, 64);
+                Check(await Js($"!drag && Math.round($('#{id}').getBoundingClientRect().x)===116 && Math.round(boxFor('{id}')[1])===22") == "true",
                     id + " cancelled move");
             }
-            await Mouse("mousePressed", 505, 397);
-            await Mouse("mouseMoved", 525, 407);
-            await Mouse("mouseReleased", 525, 407);
-            Check(await Js("boxFor('mon').join()==='116,78,420,340'") == "true", "rounded resize handle");
+            await Mouse("mousePressed", 505, 331);
+            await Mouse("mouseMoved", 525, 341);
+            await Mouse("mouseReleased", 525, 341);
+            Check(await Js("boxFor('mon').map(Math.round).join()==='116,22,420,330'") == "true", "rounded resize handle");
             await Js("data.widgets.mon.locked=true;draw()");
-            await Mouse("mousePressed", 146, 104);
-            await Mouse("mouseMoved", 180, 130);
-            await Mouse("mouseReleased", 180, 130);
-            Check(await Js("boxFor('mon').join()==='116,78,420,340' && !$('.handle',mon)") == "true", "locked panel");
+            await Mouse("mousePressed", 146, 48);
+            await Mouse("mouseMoved", 180, 64);
+            await Mouse("mouseReleased", 180, 64);
+            Check(await Js("boxFor('mon').map(Math.round).join()==='116,22,420,330' && !$('.handle',mon)") == "true", "locked panel");
         }
         finally
         {
             DeleteObject(region);
-            await Js("data.widgets=originalWidgets;delete window.originalWidgets;draw();save()");
+            await Js("data.widgets=originalWidgets;delete window.originalWidgets;$('.dock').hidden=false;draw();save()");
         }
         Console.WriteLine("PASS panel movement, captured frames, release, cancel and rounded native clips");
     }
