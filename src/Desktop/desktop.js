@@ -126,8 +126,10 @@ function boxFor(k){
  }
  if(!box&&W<890)return layoutMap[k];
  const bottom=fit?Math.max(3,H-90):H-3;
- w=round(w,Math.min(W-6,k==='cal'?394:228),W-6);
- h=round(h,Math.min(320,bottom-3),bottom-3);
+ // On compact screens a default panel can be smaller than the resize
+ // minimum. Moving it must not enlarge it when its first box is saved.
+ w=round(w,Math.min(W-6,k==='cal'?394:228,layoutMap[k][2]),W-6);
+ h=round(h,Math.min(320,bottom-3,layoutMap[k][3]),bottom-3);
  return [round(x,3,W-w-3),round(y,3,bottom-h),w,h];
 }
 function alpha(k,n=data.widgets[k].alpha){
@@ -1034,6 +1036,7 @@ function showReviewTarget(id){
  mon.insertAdjacentHTML('beforeend',`<div class="reviewTarget ${edge}" data-group="${dest}">${dest===1?'↑':'↓'}　移至${labels[dest]}</div>`);
 }
 function endDrag(){
+ if(drag?.kind==='move')$('#'+drag.id).style.transform='';
  drag=null;ghost.hidden=true;desk.classList.remove('dragging');clearTarget();
  $('.canReview',mon)?.classList.remove('canReview');
  $('.reviewTarget',mon)?.remove();
@@ -1041,13 +1044,17 @@ function endDrag(){
 function cancelDrag(){
  if(!drag)return;
  if(desk.hasPointerCapture(drag.pid))desk.releasePointerCapture(drag.pid);
- if(drag?.active&&['resize','move'].includes(drag.kind)){
+ if(drag?.active&&drag.kind==='resize'){
   Object.assign(data.widgets[drag.id],{box:drag.old,viewport:drag.viewport});
   position(drag.id);if(drag.id==='cal')renderCal()
  }
  if(drag?.active)swallowUntil=performance.now()+200;
  endDrag();
  flushCatalog();
+}
+function movedBox(d,e){
+ const [x,y,w,h]=d.box,[width,height]=d.area;
+ return [round(x+e.clientX-d.x,3,width-w-3),round(y+e.clientY-d.y,3,height-h-3),w,h];
 }
 function dropInfo(x,y,d){
  const el=document.elementFromPoint(x,y);
@@ -1101,7 +1108,7 @@ desk.addEventListener('pointerdown',e=>{
  if(['resize','move'].includes(kind)&&data.widgets[k].locked)return;
  if(kind==='t'&&task(id).done)return;
  const rect=n.getBoundingClientRect();
- drag={id,kind,node:n,old:data.widgets[k].box,viewport:data.widgets[k].viewport,box:boxFor(k),x:e.clientX,y:e.clientY,pid:e.pointerId,
+ drag={id,kind,node:n,old:data.widgets[k].box,viewport:data.widgets[k].viewport,box:boxFor(k),area:[desk.clientWidth,desk.clientHeight],x:e.clientX,y:e.clientY,pid:e.pointerId,
   offset:kind==='b'&&n.closest('.slot')?Math.round((e.clientY-rect.top)*60/unit/15)*15:0,active:false};
 });
 document.addEventListener('pointermove',e=>{
@@ -1114,10 +1121,14 @@ document.addEventListener('pointermove',e=>{
   if(d.kind==='th')showReviewTarget(d.id);
  }
  e.preventDefault();
- if(d.kind==='move'||d.kind==='resize'){
+ if(d.kind==='move'){
+  // Keep the original layout (including scroll positions) until release.
+  const [x,y]=movedBox(d,e);
+  $('#'+d.id).style.transform=`translate3d(${x-d.box[0]}px,${y-d.box[1]}px,0)`;
+ }else if(d.kind==='resize'){
   const [a,b,w,h]=d.box;
   data.widgets[d.id].viewport=[desk.clientWidth,desk.clientHeight];
-  data.widgets[d.id].box=d.kind==='move'?[a+dx,b+dy,w,h]:[a,b,round(w+dx,d.id==='cal'?394:228,desk.clientWidth-a-3),round(h+dy,320,desk.clientHeight-b-3)];
+  data.widgets[d.id].box=[a,b,round(w+dx,d.id==='cal'?394:228,desk.clientWidth-a-3),round(h+dy,320,desk.clientHeight-b-3)];
   position(d.id);
  }else{
   const tl=$('.timeline'),r=tl?.getBoundingClientRect();
@@ -1131,7 +1142,11 @@ document.addEventListener('pointerup',e=>{
  endDrag();
  if(!d.active)return;
  swallowUntil=performance.now()+230;
- if(d.kind==='move'||d.kind==='resize'){
+ if(d.kind==='move'){
+  Object.assign(data.widgets[d.id],{box:movedBox(d,e),viewport:d.area});
+  position(d.id);save();renderDock();return;
+ }
+ if(d.kind==='resize'){
   data.widgets[d.id].box=boxFor(d.id);save();renderDock();if(d.id==='cal')renderCal();return;
  }
  if(!info)return;
@@ -1157,6 +1172,7 @@ desk.addEventListener('lostpointercapture',e=>{if(e.target===desk&&e.pointerId==
 window.addEventListener('blur',cancelDrag);
 let sizeTimer;
 window.addEventListener('resize',()=>{
+ if(drag?.kind==='move')cancelDrag();
  if(!data)return;clearTimeout(sizeTimer);sizeTimer=setTimeout(()=>{resizeDesktop();renderCal();if(!shade.hidden)placeDialog();syncRegions()},80)
 });
 window.addEventListener('scroll',()=>{if(!shade.hidden)placeDialog()},{passive:true});

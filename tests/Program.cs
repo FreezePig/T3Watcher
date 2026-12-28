@@ -186,6 +186,76 @@ internal static class Program
         Console.WriteLine("PASS task-only migration, deduplication, unlink, scheduling, rollback, undo and conflict");
     }
 
+    private static async Task CheckPanelDrag(MainWindow window, string folder)
+    {
+        var web = window.Surface.CoreWebView2;
+        Task<string> Js(string code) => web.ExecuteScriptAsync(code);
+        Task Mouse(string type, int x, int y) => web.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
+            JsonSerializer.Serialize(new { type, x, y, button = "left", buttons = type == "mouseReleased" ? 0 : 1, clickCount = 1 }));
+        var hwnd = new WindowInteropHelper(window).Handle;
+        double scale = JsonSerializer.Deserialize<double>(await Js("devicePixelRatio"));
+        var region = CreateRectRgn(0, 0, 0, 0);
+        bool Hit(int x, int y) => PtInRegion(region, (int)Math.Round(x * scale), (int)Math.Round(y * scale));
+        var store = new TodoStore(Path.Combine(folder, "todos.sqlite3"));
+        await Js("window.originalWidgets=clone(data.widgets)");
+        try
+        {
+            foreach (var (id, opacity) in new[] { ("todo", 75), ("cal", 100), ("mon", 0) })
+            {
+                await Js($$"""
+                    for(const k of keys)Object.assign(data.widgets[k],{
+                        hidden:k!=='{{id}}',alpha:{{opacity}},box:[80,60,400,330],viewport:[innerWidth,innerHeight]
+                    });
+                    draw();
+                    """);
+                await Task.Delay(120);
+                await Mouse("mousePressed", 110, 86);
+                await Mouse("mouseMoved", 124, 94);
+                await Task.Delay(80);
+                var firstClip = await Js("previousRegion");
+                await Mouse("mouseMoved", 142, 102);
+                await Task.Delay(100);
+                Check(await Js($"drag?.active && drag.id==='{id}' && $('#{id}').getBoundingClientRect().x===112 && data.widgets.{id}.box[0]===80") == "true",
+                    id + " did not follow the pointer");
+                // Web messages can reach the HWND before the WebView frame they describe.
+                Check(firstClip == await Js("previousRegion") && GetWindowRgn(hwnd, region) == 3 &&
+                    Hit(96, 180) && Hit(510, 180) && !Hit(1, 1),
+                    id + " moving clip cut through successive frames or covered the desktop");
+                await Mouse("mouseReleased", 146, 104);
+                await Task.Delay(130);
+                var widget = store.LoadCalendar(new()).Widgets[id];
+                Check(widget.Box is [116, 78, 400, 330] && widget.Viewport != null, id + " release position was not saved");
+                Check(GetWindowRgn(hwnd, region) == 3 && !Hit(96, 180) && Hit(118, 180) &&
+                    !Hit(118, 80) && !Hit(514, 80) && !Hit(118, 406) && !Hit(514, 406), id + " rounded clip after drop");
+                await Mouse("mousePressed", 146, 104);
+                await Mouse("mouseMoved", 12, 130);
+                await Task.Delay(90);
+                Check(GetWindowRgn(hwnd, region) == 3 && Hit(5, 180) && Hit(514, 180) && !Hit(1, 1),
+                    id + " lost a frame during a fast move");
+                web.PostWebMessageAsJson("""{"type":"cancelDrag"}""");
+                await Task.Delay(80);
+                await Mouse("mouseReleased", 12, 130);
+                Check(await Js($"!drag && $('#{id}').getBoundingClientRect().x===116 && boxFor('{id}')[1]===78") == "true",
+                    id + " cancelled move");
+            }
+            await Mouse("mousePressed", 505, 397);
+            await Mouse("mouseMoved", 525, 407);
+            await Mouse("mouseReleased", 525, 407);
+            Check(await Js("boxFor('mon').join()==='116,78,420,340'") == "true", "rounded resize handle");
+            await Js("data.widgets.mon.locked=true;draw()");
+            await Mouse("mousePressed", 146, 104);
+            await Mouse("mouseMoved", 180, 130);
+            await Mouse("mouseReleased", 180, 130);
+            Check(await Js("boxFor('mon').join()==='116,78,420,340' && !$('.handle',mon)") == "true", "locked panel");
+        }
+        finally
+        {
+            DeleteObject(region);
+            await Js("data.widgets=originalWidgets;delete window.originalWidgets;draw();save()");
+        }
+        Console.WriteLine("PASS panel movement, captured frames, release, cancel and rounded native clips");
+    }
+
     private static async Task TestDesktop(MainWindow window, string folder)
     {
         for (int i = 0; i < 100 && window.Surface.CoreWebView2 is null; i++) await Task.Delay(100);
@@ -232,6 +302,19 @@ internal static class Program
         int DockAlpha(int y) => pixels[4 * (y * frame.PixelWidth + left) + 3];
         Check(DockAlpha(top) == 0 && DockAlpha(bottom) == 0 && DockAlpha((top + bottom) / 2) > 0,
             $"dock edge opacity {DockAlpha(top)}, {DockAlpha((top + bottom) / 2)}, {DockAlpha(bottom)}");
+        var corners = JsonSerializer.Deserialize<double[][]>(await Js("""
+            $$('.widget').map(el=>{
+                const r=el.getBoundingClientRect();
+                return [(r.right-2)/innerWidth,(r.top+2)/innerHeight];
+            })
+            """))!;
+        foreach (var corner in corners)
+        {
+            int x = (int)(corner[0] * frame.PixelWidth), y = (int)(corner[1] * frame.PixelHeight);
+            int edge = pixels[4 * (y * frame.PixelWidth + x) + 3];
+            Check(edge == 0, $"widget shadow outside rounded corner at {x},{y}: alpha {edge}");
+        }
+        await CheckPanelDrag(window, folder);
         Check(await Js("""
             (()=>{
                 const groups=[...document.querySelectorAll('#mon [data-act=fold]')];
